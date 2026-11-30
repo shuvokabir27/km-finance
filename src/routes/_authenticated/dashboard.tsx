@@ -268,6 +268,13 @@ function Dashboard() {
         activeMembers={activeMembers}
       />
 
+      {/* 2b. অগ্রিম পেমেন্ট (ক্লিক করলে কাকে কাকে অগ্রিম দেয়া হয়েছে তার তালিকা) */}
+      <AdvancePaymentsDialog
+        rows={data?.breakdown ?? []}
+        total={data?.totalAdvance ?? 0}
+        loading={isLoading}
+      />
+
       {/* 3. বকেয়া তালিকা বাটন (পূর্বের ৪টি কার্ডের জায়গায় শুধু ১টি বকেয়া তালিকা বাটন) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 overflow-hidden rounded-2xl sm:rounded-3xl border border-rose-200/80 bg-gradient-to-r from-rose-50/90 via-white to-red-50/40 p-3.5 sm:p-5 shadow-xs">
         <div className="flex items-center gap-3">
@@ -317,13 +324,6 @@ function Dashboard() {
           />
         </div>
       </div>
-
-      {/* 3b. অগ্রিম পেমেন্ট (ক্লিক করলে কাকে কাকে অগ্রিম দেয়া হয়েছে তার তালিকা) */}
-      <AdvancePaymentsDialog
-        rows={data?.breakdown ?? []}
-        total={data?.totalAdvance ?? 0}
-        loading={isLoading}
-      />
 
       {/* 4. Middle 3-Column Section (মাসিক সারাংশ, মাসিক ক্যালেন্ডার, সাম্প্রতিক কার্যক্রম) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -2692,21 +2692,30 @@ function AdvancePaymentsDialog({
       <DialogTrigger asChild>
         <button
           type="button"
-          className="group flex w-full flex-col sm:flex-row sm:items-center justify-between gap-3 overflow-hidden rounded-2xl sm:rounded-3xl border border-violet-200/80 bg-gradient-to-r from-violet-50/90 via-white to-indigo-50/40 p-3.5 sm:p-5 text-left shadow-xs transition hover:border-violet-300 hover:shadow-md cursor-pointer"
+          className="group relative flex w-full flex-col sm:flex-row sm:items-center justify-between gap-3 overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 p-3.5 sm:p-5 text-left text-white shadow-lg shadow-violet-500/30 ring-4 ring-violet-200/70 transition hover:shadow-xl hover:shadow-violet-500/40 hover:scale-[1.005] cursor-pointer"
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="grid h-10 w-10 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-xl sm:rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-md shadow-violet-500/25">
+          <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" />
+          <div className="relative flex items-center gap-3 min-w-0">
+            <div className="grid h-10 w-10 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-xl sm:rounded-2xl bg-white/20 text-white ring-1 ring-white/30 backdrop-blur-sm">
               <BadgeDollarSign className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
             <div className="min-w-0">
-              <div className="text-sm sm:text-base font-bold text-slate-800 truncate">অগ্রিম পেমেন্ট</div>
-              <div className="text-[11px] sm:text-xs text-muted-foreground mt-0.5 truncate">
-                মোট অগ্রিম: <span className="font-bold text-violet-700">{loading ? "…" : taka(total)}</span> ·{" "}
+              <div className="flex items-center gap-2">
+                <span className="text-sm sm:text-base font-bold truncate">অগ্রিম পেমেন্ট</span>
+                {advanceRows.length > 0 && (
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-300 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-300" />
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] sm:text-xs text-violet-100 mt-0.5 truncate">
+                মোট অগ্রিম: <span className="text-sm sm:text-base font-extrabold text-amber-300">{loading ? "…" : taka(total)}</span> ·{" "}
                 {toBn(String(advanceRows.length))} জন সদস্যকে অগ্রিম দেয়া হয়েছে
               </div>
             </div>
           </div>
-          <span className="inline-flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl bg-violet-600 group-hover:bg-violet-700 text-white px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs font-bold shadow-xs shadow-violet-600/20 transition w-full sm:w-auto shrink-0">
+          <span className="relative inline-flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl bg-white text-violet-700 group-hover:bg-violet-50 px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs font-bold shadow-sm transition w-full sm:w-auto shrink-0">
             <Users className="h-4 w-4" />
             <span>অগ্রিম তালিকা</span>
             <ArrowUpRight className="h-4 w-4" />
