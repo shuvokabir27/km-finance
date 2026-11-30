@@ -12,10 +12,14 @@ export type DashboardSummary = {
     prev: number;
     curr: number;
     total: number;
+    /** Amount paid beyond what the member has earned (অগ্রিম). */
+    advance: number;
   }>;
+  /** Sum of all members' advance amounts. */
+  totalAdvance: number;
 };
 
-const STORAGE_KEY = "km_cache_dashboard_summary_v1";
+const STORAGE_KEY = "km_cache_dashboard_summary_v2";
 
 export function getCachedDashboardSummary(): DashboardSummary | undefined {
   if (typeof window === "undefined") return undefined;
@@ -113,6 +117,7 @@ export async function fetchDashboardSummary(): Promise<DashboardSummary> {
   let prevDue = 0;
   let currDue = 0;
   let outstanding = 0;
+  let totalAdvance = 0;
   const breakdown = members.map((m) => {
     const p = prev[m.id] ?? 0;
     const c = curr[m.id] ?? 0;
@@ -122,10 +127,12 @@ export async function fetchDashboardSummary(): Promise<DashboardSummary> {
     currDue += showCurr;
     const total = showPrev + showCurr;
     outstanding += total;
-    return { id: m.id, name: m.name, photo_url: m.photo_url, prev: showPrev, curr: showCurr, total };
+    const advance = Math.max(0, -(p + c));
+    totalAdvance += advance;
+    return { id: m.id, name: m.name, photo_url: m.photo_url, prev: showPrev, curr: showCurr, total, advance };
   });
 
-  const result: DashboardSummary = { paidThisMonth, outstanding, prevDue, currDue, breakdown };
+  const result: DashboardSummary = { paidThisMonth, outstanding, prevDue, currDue, breakdown, totalAdvance };
   saveCachedDashboardSummary(result);
   return result;
 }

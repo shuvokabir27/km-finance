@@ -318,6 +318,13 @@ function Dashboard() {
         </div>
       </div>
 
+      {/* 3b. অগ্রিম পেমেন্ট (ক্লিক করলে কাকে কাকে অগ্রিম দেয়া হয়েছে তার তালিকা) */}
+      <AdvancePaymentsDialog
+        rows={data?.breakdown ?? []}
+        total={data?.totalAdvance ?? 0}
+        loading={isLoading}
+      />
+
       {/* 4. Middle 3-Column Section (মাসিক সারাংশ, মাসিক ক্যালেন্ডার, সাম্প্রতিক কার্যক্রম) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <div className="lg:col-span-5 flex flex-col">
@@ -2655,3 +2662,108 @@ function RecentActivityFeed({
   );
 }
 
+
+/* ------------------------------------------------------------------ */
+/* অগ্রিম পেমেন্ট: যেসব সদস্যকে আয়ের চেয়ে বেশি পরিশোধ করা হয়েছে            */
+/* ------------------------------------------------------------------ */
+function AdvancePaymentsDialog({
+  rows,
+  total,
+  loading,
+}: {
+  rows: Array<{ id: string; name: string; photo_url: string | null; advance?: number }>;
+  total: number;
+  loading: boolean;
+}) {
+  const [search, setSearch] = useState("");
+  const advanceRows = useMemo(
+    () =>
+      rows
+        .filter((r) => Number(r.advance ?? 0) > 0)
+        .sort((a, b) => Number(b.advance ?? 0) - Number(a.advance ?? 0)),
+    [rows],
+  );
+  const filtered = advanceRows.filter((r) =>
+    r.name.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+
+  return (
+    <Dialog onOpenChange={(o) => !o && setSearch("")}>
+      <DialogTrigger asChild>
+        <button
+          type="button"
+          className="group flex w-full flex-col sm:flex-row sm:items-center justify-between gap-3 overflow-hidden rounded-2xl sm:rounded-3xl border border-violet-200/80 bg-gradient-to-r from-violet-50/90 via-white to-indigo-50/40 p-3.5 sm:p-5 text-left shadow-xs transition hover:border-violet-300 hover:shadow-md cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="grid h-10 w-10 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-xl sm:rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-md shadow-violet-500/25">
+              <BadgeDollarSign className="h-5 w-5 sm:h-6 sm:w-6" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm sm:text-base font-bold text-slate-800 truncate">অগ্রিম পেমেন্ট</div>
+              <div className="text-[11px] sm:text-xs text-muted-foreground mt-0.5 truncate">
+                মোট অগ্রিম: <span className="font-bold text-violet-700">{loading ? "…" : taka(total)}</span> ·{" "}
+                {toBn(String(advanceRows.length))} জন সদস্যকে অগ্রিম দেয়া হয়েছে
+              </div>
+            </div>
+          </div>
+          <span className="inline-flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl bg-violet-600 group-hover:bg-violet-700 text-white px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs font-bold shadow-xs shadow-violet-600/20 transition w-full sm:w-auto shrink-0">
+            <Users className="h-4 w-4" />
+            <span>অগ্রিম তালিকা</span>
+            <ArrowUpRight className="h-4 w-4" />
+          </span>
+        </button>
+      </DialogTrigger>
+      <DialogContent className="max-w-md p-0 gap-0 overflow-hidden">
+        <DialogHeader className="border-b border-border/60 px-5 py-4">
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <BadgeDollarSign className="h-5 w-5 text-violet-600" />
+            অগ্রিম পেমেন্ট তালিকা
+          </DialogTitle>
+          <p className="text-xs text-muted-foreground">
+            যাদের আয়ের চেয়ে বেশি টাকা পরিশোধ করা হয়েছে — অতিরিক্ত অংশটুকু অগ্রিম।
+          </p>
+        </DialogHeader>
+        <div className="px-5 pt-3">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="সদস্যের নাম খুঁজুন…"
+              className="pl-9"
+            />
+          </div>
+        </div>
+        <div className="max-h-[55vh] overflow-y-auto px-5 py-3 space-y-2">
+          {loading ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="py-8 text-center text-sm text-muted-foreground">
+              {advanceRows.length === 0 ? "কোনো সদস্যকে অগ্রিম দেয়া হয়নি।" : "কোনো মিল পাওয়া যায়নি।"}
+            </div>
+          ) : (
+            filtered.map((r, i) => (
+              <div
+                key={r.id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-violet-100 bg-violet-50/40 px-3 py-2.5"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="text-[11px] font-bold text-violet-500 w-4 shrink-0">{toBn(String(i + 1))}</span>
+                  <MemberAvatar name={r.name} photoUrl={r.photo_url} size="sm" />
+                  <span className="truncate text-sm font-semibold text-slate-800">{r.name}</span>
+                </div>
+                <span className="shrink-0 text-sm font-bold text-violet-700">{taka(Number(r.advance ?? 0))}</span>
+              </div>
+            ))
+          )}
+        </div>
+        <div className="flex items-center justify-between border-t border-border/60 bg-violet-50/50 px-5 py-3 text-sm">
+          <span className="font-semibold text-slate-700">মোট অগ্রিম ({toBn(String(advanceRows.length))} জন)</span>
+          <span className="font-bold text-violet-700">{taka(total)}</span>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
