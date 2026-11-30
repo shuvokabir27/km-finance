@@ -12,9 +12,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { taka, toBn, bnDate } from "@/lib/format";
 import { toast } from "sonner";
 import { ConfirmDelete } from "@/components/confirm-delete";
+import { AddShootingDialog } from "@/components/add-shooting-dialog";
 import {
   ChannelField,
   DirectorField,
+  LocationField,
   ChannelChip,
   DirectorChip,
   ensureChannel,
@@ -436,114 +438,6 @@ function ExpensesSection({ shootingId }: { shootingId: string }) {
   );
 }
 
-function AddShootingDialog() {
-  const qc = useQueryClient();
-  const { data: channels = [] } = useChannels();
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [director, setDirector] = useState("");
-  const [channel, setChannel] = useState("");
-  const [contractAmount, setContractAmount] = useState("");
-  const [location, setLocation] = useState("");
-  const [note, setNote] = useState("");
-
-  const selectedChannel = channels.find((c) => c.name === channel.trim());
-  const isExternalChannel =
-    channel.trim().length > 0 && !selectedChannel?.is_own && !selectedChannel?.is_shared;
-
-  const create = useMutation({
-    mutationFn: async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) throw new Error("লগইন প্রয়োজন");
-      if (!name.trim()) throw new Error("নাম দিন");
-      const chan = await ensureChannel(channel);
-      const dir = await ensureDirector(director);
-      const { error } = await supabase.from("shootings").insert({
-        owner_id: u.user.id,
-        name: name.trim(),
-        shoot_date: date,
-        director: dir,
-        channel: chan,
-        location: location.trim() || null,
-        note: note.trim() || null,
-        contract_amount: isExternalChannel && contractAmount ? Number(contractAmount) : null,
-      });
-      if (error) {
-        if (error.code === "23505") throw new Error("একই তারিখে এই নামে শুটিং আছে");
-        throw error;
-      }
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["shootings"] });
-      qc.invalidateQueries({ queryKey: ["channels"] });
-      qc.invalidateQueries({ queryKey: ["directors"] });
-      qc.invalidateQueries({ queryKey: ["client-channel-summary"] });
-      toast.success("শুটিং যোগ হয়েছে");
-      setOpen(false);
-      setName(""); setDirector(""); setChannel(""); setContractAmount(""); setLocation(""); setNote("");
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button size="sm"><Plus className="mr-1 h-4 w-4" /> যোগ করুন</Button>
-      </DialogTrigger>
-      <DialogContent className={glassDialogClass}>
-        <DialogHeader className="pb-1">
-          <DialogTitle className="text-center text-xl font-bold tracking-tight text-emerald-900 dark:text-emerald-200">
-            নতুন শুটিং
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <Field label={<>নাম <span className="text-red-400">*</span></>}>
-            <Input className={glassInputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="যেমন: নাটকের নাম" />
-          </Field>
-          <Field label="তারিখ">
-            <Input type="date" className={glassInputClass} value={date} onChange={(e) => setDate(e.target.value)} />
-          </Field>
-          <Field label="পরিচালক">
-            <DirectorField value={director} onChange={setDirector} className={glassInputClass} />
-          </Field>
-          <Field label="চ্যানেল">
-            <ChannelField value={channel} onChange={setChannel} className={glassInputClass} />
-          </Field>
-          {isExternalChannel && (
-            <Field label={<>চুক্তি মূল্য (৳) <span className="text-[10px] font-normal text-emerald-700/60">— এই ক্লায়েন্ট শুটিং থেকে প্রাপ্য</span></>}>
-              <Input
-                type="text"
-                inputMode="decimal"
-                className={glassInputClass}
-                value={contractAmount}
-                onChange={(e) => setContractAmount(e.target.value.replace(/[^0-9.]/g, ""))}
-                placeholder="যেমন: 20000"
-              />
-            </Field>
-          )}
-          <Field label="স্থান">
-            <Input className={glassInputClass} value={location} onChange={(e) => setLocation(e.target.value)} placeholder="শুটিং লোকেশন" />
-          </Field>
-          <Field label="নোট">
-            <Textarea rows={2} className={`${glassInputClass} resize-none`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="অতিরিক্ত তথ্য লিখুন..." />
-          </Field>
-        </div>
-        <DialogFooter className="mt-2">
-          <Button
-            onClick={() => create.mutate()}
-            disabled={!name.trim() || create.isPending}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-base font-bold text-white shadow-[0_8px_20px_-4px_rgba(5,150,105,0.4)] hover:bg-emerald-700 active:scale-[0.98]"
-          >
-            <span>সংরক্ষণ করুন</span>
-            <Check className="h-5 w-5" />
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 const glassDialogClass =
   "max-w-md gap-3 rounded-[28px] border border-white/40 bg-white/85 p-6 shadow-[0_20px_50px_-10px_rgba(5,150,105,0.25)] backdrop-blur-xl dark:bg-zinc-900/80 dark:border-white/10";
 
@@ -628,6 +522,7 @@ function EditShootingDialog({ shooting, trigger }: { shooting: Shooting; trigger
       qc.invalidateQueries({ queryKey: ["attendance"] });
       qc.invalidateQueries({ queryKey: ["channels"] });
       qc.invalidateQueries({ queryKey: ["directors"] });
+      qc.invalidateQueries({ queryKey: ["shooting-locations"] });
       qc.invalidateQueries({ queryKey: ["client-channel-summary"] });
       toast.success("শুটিং আপডেট হয়েছে");
       setOpen(false);
@@ -670,7 +565,7 @@ function EditShootingDialog({ shooting, trigger }: { shooting: Shooting; trigger
             </Field>
           )}
           <Field label="স্থান">
-            <Input className={glassInputClass} value={location} onChange={(e) => setLocation(e.target.value)} />
+            <LocationField value={location} onChange={setLocation} className={glassInputClass} />
           </Field>
           <Field label="নোট">
             <Textarea rows={2} className={`${glassInputClass} resize-none`} value={note} onChange={(e) => setNote(e.target.value)} />

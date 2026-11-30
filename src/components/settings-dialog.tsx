@@ -24,6 +24,7 @@ import {
   setAdminPin,
 } from "@/lib/admin-settings";
 import { requestSmsOtp, verifySmsOtp } from "@/lib/sms-otp.functions";
+import { SmsTemplatesSection } from "@/components/sms-templates-section";
 
 export function SettingsDialog({ trigger }: { trigger: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -177,7 +178,7 @@ export function SettingsDialog({ trigger }: { trigger: ReactNode }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <SettingsIcon className="h-5 w-5" /> সেটিংস
@@ -394,6 +395,8 @@ export function SettingsDialog({ trigger }: { trigger: ReactNode }) {
               </div>
             </div>
           </div>
+
+          <SmsTemplatesSection />
         </div>
 
         <DialogFooter>

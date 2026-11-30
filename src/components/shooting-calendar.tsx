@@ -97,6 +97,25 @@ export function ShootingCalendar() {
     ? shootings.filter((s) => s.shoot_date.slice(0, 10) === selectedDate)
     : [];
 
+  // মাসের মোট শুটিং তালিকা (তারিখ অনুযায়ী সাজানো)
+  const [fromList, setFromList] = useState(false);
+  // দিনের বিস্তারিত থেকে পেছনে যাওয়া: তালিকা থেকে এলে তালিকায়, নাহলে ক্যালেন্ডারে
+  const goBack = () => {
+    setSelectedDate(null);
+    if (fromList) setListOpen(true);
+  };
+  const [listOpen, setListOpen] = useState(false);
+  const [listFilter, setListFilter] = useState<"all" | "own" | "client">("all");
+  const sortedMonth = useMemo(
+    () => [...shootings].sort((a, b) => a.shoot_date.localeCompare(b.shoot_date) || a.name.localeCompare(b.name)),
+    [shootings],
+  );
+  const clientCount = shootings.filter((s) => isClientShooting(s)).length;
+  const ownCount = shootings.length - clientCount;
+  const filteredMonth = sortedMonth.filter((s) =>
+    listFilter === "all" ? true : listFilter === "client" ? isClientShooting(s) : !isClientShooting(s),
+  );
+
   return (
     <section className="relative overflow-hidden rounded-3xl border border-rose-200/70 dark:border-white/10 bg-gradient-to-br from-white via-rose-50/30 to-amber-50/20 dark:from-slate-900 dark:via-slate-900/95 dark:to-slate-950 p-4 sm:p-5 shadow-xs flex flex-col h-full">
       {/* Background radiant ambient light */}
@@ -133,6 +152,37 @@ export function ShootingCalendar() {
           </button>
         </div>
       </div>
+
+      {/* মোট শুটিং সারাংশ — ক্লিক করলে এই মাসের সব শুটিং দেখা যাবে */}
+      <button
+        type="button"
+        onClick={() => { setListFilter("all"); setListOpen(true); }}
+        disabled={shootings.length === 0}
+        className="group relative z-10 mb-3 flex w-full items-center gap-3 rounded-2xl border border-rose-200/70 dark:border-white/10 bg-white/85 dark:bg-slate-800/60 px-3 py-2.5 text-left shadow-2xs transition hover:border-rose-300 hover:shadow-md active:scale-[0.99] cursor-pointer disabled:cursor-default disabled:opacity-70"
+      >
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-md shadow-rose-500/25">
+          <Clapperboard className="h-4.5 w-4.5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">এই মাসে মোট শুটিং</div>
+          <div className="text-lg font-black leading-tight text-slate-800 dark:text-slate-100">
+            {toBn(shootings.length)} <span className="text-xs font-bold text-slate-500">টি</span>
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <div className="flex gap-1">
+            <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+              নিজস্ব {toBn(ownCount)}
+            </span>
+            <span className="rounded-full bg-rose-100 dark:bg-rose-950/50 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
+              ক্লায়েন্ট {toBn(clientCount)}
+            </span>
+          </div>
+          {shootings.length > 0 && (
+            <span className="text-[10px] font-semibold text-rose-600 group-hover:underline">সব দেখুন →</span>
+          )}
+        </div>
+      </button>
 
       {/* Weekdays Header */}
       <div className="relative z-10 mb-2.5 grid grid-cols-7 gap-1 text-center text-[11px] font-bold">
@@ -206,7 +256,7 @@ export function ShootingCalendar() {
               type="button"
               key={i}
               disabled={!has && !isToday}
-              onClick={() => setSelectedDate(fmt(new Date(year, month, d)))}
+              onClick={() => { setFromList(false); setSelectedDate(fmt(new Date(year, month, d))); }}
               title={items?.map((x) => `${x.name}${isClientShooting(x) ? " (ক্লায়েন্ট)" : " (নিজস্ব)"}`).join(", ")}
               className={`relative aspect-square rounded-xl text-center text-xs flex flex-col items-center justify-center transition-all duration-200 ${cellClass}`}
             >
@@ -233,14 +283,100 @@ export function ShootingCalendar() {
         </span>
       </div>
 
+      <Dialog open={listOpen} onOpenChange={setListOpen}>
+        <DialogContent className="max-h-[85vh] max-w-md overflow-hidden p-0 gap-0 flex flex-col">
+          <DialogHeader className="border-b px-5 py-4">
+            <DialogTitle className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+              <span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-xs">
+                <Clapperboard className="h-4 w-4" />
+              </span>
+              <span>{BN_MONTHS[month]} {toBn(String(year))} — মোট {toBn(shootings.length)} টি শুটিং</span>
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex gap-1.5 px-5 pt-3">
+            {([
+              ["all", `সব ${toBn(shootings.length)}`],
+              ["own", `নিজস্ব ${toBn(ownCount)}`],
+              ["client", `ক্লায়েন্ট ${toBn(clientCount)}`],
+            ] as const).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setListFilter(k)}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                  listFilter === k
+                    ? k === "client"
+                      ? "border-rose-600 bg-rose-600 text-white"
+                      : k === "own"
+                      ? "border-emerald-600 bg-emerald-600 text-white"
+                      : "border-slate-800 bg-slate-800 text-white dark:border-slate-200 dark:bg-slate-200 dark:text-slate-900"
+                    : "border-border text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="flex-1 space-y-1.5 overflow-y-auto px-5 py-3">
+            {filteredMonth.length === 0 ? (
+              <div className="py-8 text-center text-sm text-muted-foreground">কোনো শুটিং নেই</div>
+            ) : (
+              filteredMonth.map((s) => {
+                const client = isClientShooting(s);
+                const day = s.shoot_date.slice(0, 10);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => { setListOpen(false); setFromList(true); setSelectedDate(day); }}
+                    className="flex w-full items-center gap-3 rounded-xl border bg-card px-3 py-2 text-left transition hover:border-rose-300 hover:bg-rose-50/40 dark:hover:bg-slate-800 active:scale-[0.99]"
+                  >
+                    <span
+                      className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-xs ${
+                        client ? "bg-gradient-to-br from-rose-500 to-red-600" : "bg-gradient-to-br from-emerald-500 to-teal-600"
+                      }`}
+                    >
+                      <span className="text-sm font-black leading-none">{toBn(day.slice(8, 10))}</span>
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-semibold">{s.name}</div>
+                      <div className="truncate text-[11px] text-muted-foreground">
+                        {BN_WEEKDAYS[new Date(year, month, Number(day.slice(8, 10))).getDay()]}
+                        {s.channel ? ` · ${s.channel}` : ""}
+                        {s.director ? ` · ${s.director}` : ""}
+                      </div>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        client ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"
+                      }`}
+                    >
+                      {client ? "ক্লায়েন্ট" : "নিজস্ব"}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+          <div className="border-t px-5 py-2.5 text-center text-[11px] text-muted-foreground">
+            কোনো শুটিংয়ে চাপ দিলে হাজিরা ও খরচের বিস্তারিত দেখা যাবে
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!selectedDate} onOpenChange={(o) => !o && setSelectedDate(null)}>
         <DialogContent className="max-h-[85vh] overflow-y-auto max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
-              <span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-xs">
-                <CalendarDays className="h-4 w-4" />
-              </span>
-              <span>{selectedDate && bnDate(selectedDate)} — {toBn(selectedShootings.length)} টি শুটিং</span>
+            <DialogTitle className="flex items-center gap-2 pr-6 text-sm font-bold text-slate-800 dark:text-slate-100">
+              <button
+                type="button"
+                onClick={goBack}
+                aria-label="ফিরে যান"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-rose-200 bg-white text-rose-600 shadow-2xs transition hover:bg-rose-50 active:scale-95 dark:border-white/10 dark:bg-slate-800"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="min-w-0 truncate">{selectedDate && bnDate(selectedDate)} — {toBn(selectedShootings.length)} টি শুটিং</span>
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
@@ -252,6 +388,14 @@ export function ShootingCalendar() {
               />
             ))}
           </div>
+          <button
+            type="button"
+            onClick={goBack}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/60 py-2.5 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 active:scale-[0.99] dark:border-white/10 dark:bg-slate-800 dark:text-rose-300"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            {fromList ? "শুটিং তালিকায় ফিরে যান" : "ক্যালেন্ডারে ফিরে যান"}
+          </button>
         </DialogContent>
       </Dialog>
     </section>

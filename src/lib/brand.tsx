@@ -1,10 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
-import { Tv, UserCog, Camera, Loader2 } from "lucide-react";
+import { Tv, UserCog, Camera, Loader2, MapPin } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { toBn } from "@/lib/format";
 
 export type Channel = { id: string; name: string; logo_url: string | null; is_own?: boolean; is_shared?: boolean };
 export type Director = { id: string; name: string; photo_url: string | null };
@@ -357,6 +358,97 @@ export function BrandImageUpload({
           e.target.value = "";
         }}
       />
+    </div>
+  );
+}
+
+/** আগের সব শুটিং থেকে লোকেশনের তালিকা (বেশি ব্যবহৃত আগে) */
+export function useShootingLocations() {
+  return useQuery({
+    queryKey: ["shooting-locations"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("shootings")
+        .select("location")
+        .not("location", "is", null)
+        .limit(5000);
+      if (error) throw error;
+      const counts = new Map<string, { name: string; count: number }>();
+      for (const r of (data ?? []) as { location: string | null }[]) {
+        const name = (r.location ?? "").trim();
+        if (!name) continue;
+        const key = name.toLowerCase();
+        const cur = counts.get(key);
+        if (cur) cur.count += 1;
+        else counts.set(key, { name, count: 1 });
+      }
+      return [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    },
+    staleTime: 1000 * 60,
+  });
+}
+
+/**
+ * লোকেশন ইনপুট — আগের লোকেশনগুলো ড্রপডাউনে দেখায়, নতুন লোকেশন টাইপ করলে
+ * শুটিংয়ের সাথে সেভ হয়ে যায় এবং পরের বার ড্রপডাউনে চলে আসে।
+ */
+export function LocationField({
+  value,
+  onChange,
+  className,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  className?: string;
+}) {
+  const { data: locations = [] } = useShootingLocations();
+  const [open, setOpen] = useState(false);
+  const q = value.trim().toLowerCase();
+  const filtered = q ? locations.filter((l) => l.name.toLowerCase().includes(q)) : locations;
+  const isNew = q.length > 0 && !locations.some((l) => l.name.toLowerCase() === q);
+
+  return (
+    <div className="relative">
+      <Input
+        className={className}
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        placeholder="লোকেশন (টাইপ করুন বা ড্রপডাউন থেকে বাছুন)"
+        autoComplete="off"
+      />
+      {open && (filtered.length > 0 || isNew) && (
+        <div className="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-md border border-border bg-popover p-1 shadow-lg">
+          {isNew && (
+            <div className="flex items-center gap-2 rounded px-2 py-1.5 text-xs text-emerald-700 dark:text-emerald-300">
+              <MapPin className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">নতুন লোকেশন “{value.trim()}” সেভ হবে</span>
+            </div>
+          )}
+          {filtered.map((l) => (
+            <button
+              type="button"
+              key={l.name}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onChange(l.name);
+                setOpen(false);
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent"
+            >
+              <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                <MapPin className="h-3.5 w-3.5" />
+              </span>
+              <span className="min-w-0 flex-1 truncate">{l.name}</span>
+              <span className="shrink-0 text-[10px] text-muted-foreground">{toBn(l.count)} বার</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

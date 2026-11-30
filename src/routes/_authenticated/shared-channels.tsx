@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { notifyPaymentSms } from "@/lib/payment-sms";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -38,7 +39,7 @@ import {
   Check,
   HandCoins,
 } from "lucide-react";
-import { taka, toBn, bnDate } from "@/lib/format";
+import { taka, toBn, bnDate, todayInput, paidAtFromDate } from "@/lib/format";
 import { BrandAvatar, useChannels } from "@/lib/brand";
 import { MemberAvatar } from "@/components/member-avatar";
 import { toast } from "sonner";
@@ -1791,7 +1792,7 @@ function ChannelPayDialog({
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<string>("cash");
   const [acct, setAcct] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => todayInput());
   const [note, setNote] = useState("");
 
   const kind = target.startsWith("m:") ? "member" : target.startsWith("p:") ? "partner" : null;
@@ -1862,8 +1863,10 @@ function ChannelPayDialog({
           method,
           bank_account_number: method !== "cash" && acct.trim() ? acct.trim() : null,
           note: note.trim() || null,
+          paid_at: paidAtFromDate(date),
         });
         if (error) throw error;
+        notifyPaymentSms(id, amt, method, paidAtFromDate(date));
       } else {
         const { error } = await supabase.from("partner_payouts").insert({
           owner_id: u.user.id,
@@ -2007,12 +2010,10 @@ function ChannelPayDialog({
                 </div>
               )}
 
-              {kind === "partner" && (
-                <div className="space-y-1.5">
-                  <Label>তারিখ</Label>
-                  <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-                </div>
-              )}
+              <div className="space-y-1.5">
+                <Label>তারিখ</Label>
+                <Input type="date" value={date} max={todayInput()} onChange={(e) => setDate(e.target.value || todayInput())} />
+              </div>
 
               <div className="space-y-1.5">
                 <Label>নোট</Label>
@@ -2052,6 +2053,7 @@ function MemberPayDialog({
   const [method, setMethod] = useState<string>("cash");
   const [acct, setAcct] = useState("");
   const [note, setNote] = useState(`${channelName} — হাজিরা পরিশোধ`);
+  const [date, setDate] = useState(() => todayInput());
 
   const { data: balance } = useQuery({
     queryKey: ["balance", memberId, channelId],
@@ -2108,8 +2110,10 @@ function MemberPayDialog({
         method,
         bank_account_number: method !== "cash" && acct.trim() ? acct.trim() : null,
         note: note.trim() || null,
+        paid_at: paidAtFromDate(date),
       });
       if (error) throw error;
+      notifyPaymentSms(memberId, amt, method, paidAtFromDate(date));
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["payments"] });
@@ -2182,6 +2186,11 @@ function MemberPayDialog({
               />
             </div>
           )}
+
+          <div className="space-y-1.5">
+            <Label>তারিখ</Label>
+            <Input type="date" value={date} max={todayInput()} onChange={(e) => setDate(e.target.value || todayInput())} />
+          </div>
 
           <div className="space-y-1.5">
             <Label>নোট</Label>

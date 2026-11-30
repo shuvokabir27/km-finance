@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { saveMemberAccountIfNew } from "@/lib/save-member-account";
 import { ACCOUNT_KIND_LABEL, type AccountKind } from "@/lib/bd-banks";
-import { taka, toBn, bnDate } from "@/lib/format";
+import { taka, toBn, bnDate, todayInput, paidAtFromDate } from "@/lib/format";
 import { MemberAvatar } from "@/components/member-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +37,7 @@ import {
   Handshake,
 } from "lucide-react";
 import { toast } from "sonner";
+import { notifyPaymentSms } from "@/lib/payment-sms";
 
 export type PayMethod = "cash" | "bkash" | "nagad" | "rocket" | "upay" | "bank";
 
@@ -106,7 +107,7 @@ export function QuickDuePaymentDialog({
   const [method, setMethod] = useState<PayMethod>("cash");
   const [bankAcct, setBankAcct] = useState("");
   const [note, setNote] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => todayInput());
   const [search, setSearch] = useState("");
 
   // Fetch all members list
@@ -409,7 +410,7 @@ export function QuickDuePaymentDialog({
         // Auto-select first member with due
         handleSelectMember(dueMembersList[0].id);
       }
-      setDate(new Date().toISOString().slice(0, 10));
+      setDate(todayInput());
     } else {
       setSearch("");
     }
@@ -420,7 +421,7 @@ export function QuickDuePaymentDialog({
   useEffect(() => {
     if (open && defaultMemberId) {
       handleSelectMember(defaultMemberId);
-      setDate(new Date().toISOString().slice(0, 10));
+      setDate(todayInput());
     }
   }, [open, defaultMemberId, dueMap]);
 
@@ -450,12 +451,13 @@ export function QuickDuePaymentDialog({
         member_id: memberId,
         channel_id: targetChannelId,
         amount: amt,
-        paid_at: date ? new Date(date).toISOString() : new Date().toISOString(),
+        paid_at: paidAtFromDate(date),
         note: note.trim() || null,
         method,
         bank_account_number: method !== "cash" && bankAcct.trim() ? bankAcct.trim() : null,
       });
       if (error) throw error;
+      notifyPaymentSms(memberId, amt, method, paidAtFromDate(date));
 
       // Automatically save account if new
       if (method !== "cash" && bankAcct.trim()) {

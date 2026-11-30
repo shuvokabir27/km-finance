@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
-import { bnDate, toBn } from "@/lib/format";
-import { Check, X, CalendarCheck, Clapperboard, Trash2, Pencil, Save, History } from "lucide-react";
+import { bnDate, taka, toBn } from "@/lib/format";
+import { Check, X, CalendarCheck, Clapperboard, Trash2, Pencil, Save, History, Plus, Sparkles, UsersRound } from "lucide-react";
+import { AddShootingDialog } from "@/components/add-shooting-dialog";
 import { toast } from "sonner";
 import { MemberAvatar } from "@/components/member-avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -45,6 +46,46 @@ function AttendancePage() {
 
   const selectedShooting = shootingsOnDate.find((s) => s.name === shootingName);
   const selectedChannel = selectedShooting?.channel ?? null;
+
+  // তারিখ বদলালে: ঐ দিনে একটাই শুটিং থাকলে সেটা অটো সিলেক্ট, নাহলে আগের বাছাই মুছে ফেলি
+  useEffect(() => {
+    setShootingName((cur) => {
+      if (shootingsOnDate.some((s) => s.name === cur)) return cur;
+      return shootingsOnDate.length === 1 ? shootingsOnDate[0].name : "";
+    });
+  }, [shootingsOnDate]);
+
+  // "গতবারের টিম": এই তারিখের আগের সর্বশেষ শুটিং (একই চ্যানেল থাকলে সেটাই অগ্রাধিকার) এ যারা উপস্থিত ছিল
+  const { data: recentPresent = [] } = useQuery({
+    queryKey: ["attendance-recent-present", date],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("attendance")
+        .select("member_id, date, shooting_id, shooting:shootings(name, channel)")
+        .eq("present", true)
+        .lt("date", date)
+        .not("shooting_id", "is", null)
+        .order("date", { ascending: false })
+        .limit(500);
+      if (error) throw error;
+      return (data ?? []) as unknown as Array<{
+        member_id: string;
+        date: string;
+        shooting_id: string;
+        shooting: { name: string; channel: string | null } | null;
+      }>;
+    },
+  });
+
+  const lastTeam = useMemo(() => {
+    if (recentPresent.length === 0) return null;
+    const sameChannel = selectedChannel
+      ? recentPresent.find((r) => r.shooting?.channel === selectedChannel)
+      : undefined;
+    const pick = sameChannel ?? recentPresent[0];
+    const memberIds = recentPresent.filter((r) => r.shooting_id === pick.shooting_id).map((r) => r.member_id);
+    return { name: pick.shooting?.name ?? "—", date: pick.date, memberIds, sameChannel: !!sameChannel };
+  }, [recentPresent, selectedChannel]);
 
   // Members who are owners (partners) of the selected shared channel — excluded from attendance
   const { data: excludedIds = [] } = useQuery({
@@ -236,6 +277,65 @@ function AttendancePage() {
   const roles = Array.from(new Set(eligibleMembers.map((m) => m.role ?? "—"))).sort();
   const visibleMembers = roleFilter === "all" ? eligibleMembers : eligibleMembers.filter((m) => (m.role ?? "—") === roleFilter);
 
+  // লাইভ হিসাব: সেভ হওয়া + এখনো সেভ না হওয়া উপস্থিতদের আজকের মোট হাজিরা খরচ
+  const costSummary = useMemo(() => {
+    let saved = 0;
+    let unsaved = 0;
+    for (const m of eligibleMembers) {
+      const rec = marked[m.id];
+      if (rec?.present) {
+        saved += Number(rec.rate_override ?? m.rate ?? 0);
+      } else if (rec === undefined && pending[m.id] === true) {
+        const raw = pendingRate[m.id];
+        const n = raw !== undefined && raw !== "" ? Number(raw) : NaN;
+        unsaved += Number.isNaN(n) ? Number(m.rate ?? 0) : n;
+      }
+    }
+    return { saved, unsaved, total: saved + unsaved };
+  }, [eligibleMembers, marked, pending, pendingRate]);
+
+  // যাদের এখনো হাজিরা নেওয়া হয়নি (দেখানো তালিকা থেকে)
+  const unmarkedVisible = visibleMembers.filter((m) => marked[m.id] === undefined);
+  const lastTeamApplicable = lastTeam
+    ? lastTeam.memberIds.filter((id) => marked[id] === undefined && eligibleMembers.some((m) => m.id === id))
+    : [];
+
+  function applyLastTeam() {
+    if (!lastTeam || lastTeamApplicable.length === 0) return;
+    setPending((p) => {
+      const next = { ...p };
+      lastTeamApplicable.forEach((id) => { next[id] = true; });
+      return next;
+    });
+    toast.success(`গতবারের টিমের ${toBn(lastTeamApplicable.length)} জনকে উপস্থিত বাছাই করা হয়েছে — সেভ করুন`);
+  }
+
+  function markVisible(present: boolean) {
+    setPending((p) => {
+      const next = { ...p };
+      unmarkedVisible.forEach((m) => { next[m.id] = present; });
+      return next;
+    });
+    if (!present) {
+      setPendingRate((r) => {
+        const n = { ...r };
+        unmarkedVisible.forEach((m) => { delete n[m.id]; });
+        return n;
+      });
+    }
+  }
+
+  function markRestAbsent() {
+    setPending((p) => {
+      const next = { ...p };
+      eligibleMembers.forEach((m) => {
+        if (marked[m.id] === undefined && next[m.id] === undefined) next[m.id] = false;
+      });
+      return next;
+    });
+  }
+  const restCount = eligibleMembers.filter((m) => marked[m.id] === undefined && pending[m.id] === undefined).length;
+
 
   return (
     <div className="space-y-4">
@@ -253,22 +353,38 @@ function AttendancePage() {
           <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
             <Clapperboard className="h-3.5 w-3.5" /> শুটিং নির্বাচন করুন
           </label>
-          <select
-            value={shootingName}
-            onChange={(e) => setShootingName(e.target.value)}
-            className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={shootingsOnDate.length === 0}
-          >
-            <option value="">
-              {shootingsOnDate.length === 0 ? "এই তারিখে কোনো শুটিং নেই" : "-- শুটিং বাছাই করুন --"}
-            </option>
-            {shootingsOnDate.map((s) => (
-              <option key={s.id} value={s.name}>{s.name}</option>
-            ))}
-          </select>
+          <div className="mt-1 flex gap-2">
+            <select
+              value={shootingName}
+              onChange={(e) => setShootingName(e.target.value)}
+              className="flex h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={shootingsOnDate.length === 0}
+            >
+              <option value="">
+                {shootingsOnDate.length === 0 ? "এই তারিখে কোনো শুটিং নেই" : "-- শুটিং বাছাই করুন --"}
+              </option>
+              {shootingsOnDate.map((s) => (
+                <option key={s.id} value={s.name}>{s.name}{s.channel ? ` · ${s.channel}` : ""}</option>
+              ))}
+            </select>
+            <AddShootingDialog
+              defaultDate={date}
+              onCreated={(s) => {
+                if (s.date !== date) setDate(s.date);
+                setShootingName(s.name);
+              }}
+              trigger={
+                <Button type="button" variant="outline" className="h-10 shrink-0 gap-1 border-primary/40 text-primary hover:bg-primary/5">
+                  <Plus className="h-4 w-4" />
+                  <span className="sm:hidden">নতুন</span>
+                  <span className="hidden sm:inline">নতুন শুটিং</span>
+                </Button>
+              }
+            />
+          </div>
           {shootingsOnDate.length === 0 && (
             <p className="mt-1 text-[11px] text-muted-foreground">
-              শুটিং ট্যাব থেকে এই তারিখে শুটিং তৈরি করুন
+              এই তারিখে শুটিং নেই — “নতুন শুটিং” চাপলে এখান থেকেই তৈরি করে হাজিরা নিতে পারবেন
             </p>
           )}
         </div>
@@ -314,6 +430,65 @@ function AttendancePage() {
           <p className="text-sm text-muted-foreground">কোনো দৈনিক কর্মী নেই</p>
         </div>
       ) : null}
+
+      {shootingName.trim() && eligibleMembers.length > 0 && (
+        <div className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/5 via-card to-card p-3 space-y-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+            <Sparkles className="h-3.5 w-3.5" /> দ্রুত হাজিরা
+          </div>
+
+          {lastTeam && lastTeam.memberIds.length > 0 && (
+            <button
+              type="button"
+              onClick={applyLastTeam}
+              disabled={lastTeamApplicable.length === 0}
+              className="flex w-full items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-left transition hover:border-primary/50 hover:bg-primary/5 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                <UsersRound className="h-4.5 w-4.5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold">গতবারের টিম বসান</div>
+                <div className="truncate text-[11px] text-muted-foreground">
+                  {lastTeam.sameChannel ? "একই চ্যানেলের শেষ শুটিং: " : "শেষ শুটিং: "}
+                  {lastTeam.name} · {bnDate(lastTeam.date)} · {toBn(lastTeam.memberIds.length)} জন
+                </div>
+              </div>
+              <span className="shrink-0 rounded-full bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground">
+                {lastTeamApplicable.length > 0 ? `+${toBn(lastTeamApplicable.length)}` : "✓"}
+              </span>
+            </button>
+          )}
+
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => markVisible(true)}
+              disabled={unmarkedVisible.length === 0}
+              className="flex items-center justify-center gap-1 rounded-xl border border-success/40 bg-success/5 px-2 py-2 text-[11px] font-semibold text-success transition hover:bg-success/10 disabled:opacity-50"
+            >
+              <Check className="h-3.5 w-3.5" />
+              {roleFilter === "all" ? "সবাই উপস্থিত" : `${roleFilter} সবাই`}
+            </button>
+            <button
+              type="button"
+              onClick={markRestAbsent}
+              disabled={restCount === 0}
+              className="flex items-center justify-center gap-1 rounded-xl border border-destructive/40 bg-destructive/5 px-2 py-2 text-[11px] font-semibold text-destructive transition hover:bg-destructive/10 disabled:opacity-50"
+            >
+              <X className="h-3.5 w-3.5" /> বাকিরা অনুপস্থিত
+            </button>
+            <button
+              type="button"
+              onClick={() => { setPending({}); setPendingRate({}); }}
+              disabled={pendingCount === 0}
+              className="flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-semibold text-muted-foreground transition hover:bg-muted disabled:opacity-50"
+            >
+              রিসেট
+            </button>
+          </div>
+        </div>
+      )}
 
       {shootingName.trim() && (
       <div className="space-y-2">
@@ -416,24 +591,41 @@ function AttendancePage() {
 
 
 
-      {pendingCount > 0 && (
-        <div className="sticky bottom-20 z-10 flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => setPending({})}
-            disabled={saveAll.isPending}
-            className="flex-1"
-          >
-            বাতিল
-          </Button>
-          <Button
-            onClick={() => saveAll.mutate()}
-            disabled={saveAll.isPending}
-            className="flex-[2] gap-2 shadow-lg"
-          >
-            <Save className="h-4 w-4" />
-            {saveAll.isPending ? "সেভ হচ্ছে..." : `হাজিরা সেভ করুন (${toBn(pendingCount)})`}
-          </Button>
+      {shootingName.trim() && eligibleMembers.length > 0 && (
+        <div className="sticky bottom-20 lg:bottom-4 z-10 rounded-2xl border bg-card/95 p-3 shadow-xl backdrop-blur-md">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] text-muted-foreground">
+                উপস্থিত <span className="font-bold text-success">{toBn(presentCount)}</span>/{toBn(eligibleMembers.length)} জন
+                {pendingCount > 0 && (
+                  <span className="ml-1 font-semibold text-primary">· {toBn(pendingCount)} টি সেভ বাকি</span>
+                )}
+              </div>
+              <div className="text-lg font-extrabold leading-tight tabular-nums">
+                {taka(costSummary.total)}
+                <span className="ml-1 text-[10px] font-medium text-muted-foreground">আজকের হাজিরা খরচ</span>
+              </div>
+              {costSummary.unsaved > 0 && (
+                <div className="text-[10px] text-muted-foreground">
+                  সেভ হয়েছে {taka(costSummary.saved)} · নতুন <span className="font-semibold text-primary">+{taka(costSummary.unsaved)}</span>
+                </div>
+              )}
+            </div>
+            {pendingCount > 0 ? (
+              <Button
+                onClick={() => saveAll.mutate()}
+                disabled={saveAll.isPending}
+                className="shrink-0 gap-1.5 shadow-lg"
+              >
+                <Save className="h-4 w-4" />
+                {saveAll.isPending ? "সেভ হচ্ছে..." : `সেভ (${toBn(pendingCount)})`}
+              </Button>
+            ) : (
+              <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-semibold text-success">
+                <Check className="h-3.5 w-3.5" /> সব সেভ করা
+              </span>
+            )}
+          </div>
         </div>
       )}
 

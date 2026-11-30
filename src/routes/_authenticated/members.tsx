@@ -1,4 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { DEFAULT_SMS_TEMPLATES, fillSmsTemplate, smsShortName } from "@/lib/sms-templates";
+import { useSmsTemplates } from "@/lib/use-sms-templates";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { CheckCircle2, MessageSquare, Send, Loader2 } from "lucide-react";
@@ -398,14 +400,15 @@ function BalanceSmsDialog({
   const sendSms = useServerFn(sendMemberBalanceSms);
 
   const fmtTaka = `${Math.round(balance).toLocaleString("en-US")} Taka`;
-  const defaultMsg = `Kuakata Multimedia: প্রিয় ${member.name}, আপনার বর্তমান একাউন্ট ব্যালেন্স: ${fmtTaka}। ধন্যবাদ।`;
+  const { data: smsTpl = DEFAULT_SMS_TEMPLATES } = useSmsTemplates();
+  const defaultMsg = fillSmsTemplate(smsTpl.balance, { "নাম": smsShortName(member.name), "পুরো নাম": member.name, "ব্যালেন্স": fmtTaka });
   const [customMsg, setCustomMsg] = useState(defaultMsg);
 
   useEffect(() => {
     if (open) {
-      setCustomMsg(`Kuakata Multimedia: প্রিয় ${member.name}, আপনার বর্তমান একাউন্ট ব্যালেন্স: ${fmtTaka}। ধন্যবাদ।`);
+      setCustomMsg(defaultMsg);
     }
-  }, [open, member.name, fmtTaka]);
+  }, [open, defaultMsg]);
 
   const handleSend = async () => {
     if (!member.phone) {

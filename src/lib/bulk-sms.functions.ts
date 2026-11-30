@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { fillSmsTemplate, resolveSmsTemplates, smsShortName } from "@/lib/sms-templates";
 
 function normalizeBd(m: string) {
   const digits = (m || "").replace(/\D/g, "");
@@ -185,7 +186,10 @@ export const sendMemberBalanceSms = createServerFn({ method: "POST" })
     const fmtTaka = `${Math.round(total).toLocaleString("en-US")} Taka`;
     const message =
       (data.customMessage || "").trim() ||
-      `Kuakata Multimedia: প্রিয় ${member.name}, আপনার বর্তমান একাউন্ট ব্যালেন্স: ${fmtTaka}। ধন্যবাদ।`;
+      fillSmsTemplate(
+        resolveSmsTemplates((await supabase.auth.getUser()).data.user?.user_metadata?.sms_templates).balance,
+        { "নাম": smsShortName(member.name), "পুরো নাম": member.name, "ব্যালেন্স": fmtTaka },
+      );
 
     await sendOne(intl, message);
 
@@ -197,4 +201,57 @@ export const sendMemberBalanceSms = createServerFn({ method: "POST" })
       formattedBalance: fmtTaka,
       message,
     };
+  });
+// ---------------------------------------------------------------------------
+// পেমেন্ট নোটিফিকেশন SMS — প্রতিটি পেমেন্টের পর সদস্যের নাম্বারে ছোট মেসেজ
+// ফরম্যাট সেটিংস থেকে বদলানো যায় (lib/sms-templates.ts)
+// ---------------------------------------------------------------------------
+const PAY_METHOD_BN: Record<string, string> = {
+  cash: "ক্যাশ",
+  bkash: "বিকাশ",
+  nagad: "নগদ",
+  rocket: "রকেট",
+  upay: "উপায়",
+  bank: "ব্যাংক",
+};
+
+export const sendPaymentSms = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { memberId: string; amount: number; method?: string | null; dateLabel?: string }) => {
+    if (!/^[0-9a-f-]{36}$/i.test(d?.memberId ?? "")) throw new Error("সদস্য সঠিক নয়");
+    const amount = Number(d.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("টাকার পরিমাণ সঠিক নয়");
+    return {
+      memberId: d.memberId,
+      amount,
+      method: d.method ?? "cash",
+      dateLabel: (d.dateLabel ?? "").slice(0, 40),
+    };
+  })
+  .handler(async ({ data, context }) => {
+    const { data: member } = await context.supabase
+      .from("members")
+      .select("name, phone")
+      .eq("id", data.memberId)
+      .maybeSingle();
+    if (!member) return { sent: false, reason: "সদস্য পাওয়া যায়নি" };
+    const intl = normalizeBd(member.phone ?? "");
+    if (!intl) return { sent: false, reason: `${member.name}-এর সঠিক মোবাইল নাম্বার নেই` };
+
+    // অ্যাডমিনের সেভ করা ফরম্যাট
+    const { data: auth } = await context.supabase.auth.getUser();
+    const templates = resolveSmsTemplates(auth.user?.user_metadata?.sms_templates);
+    const tpl = data.method === "cash" ? templates.payment_cash : templates.payment;
+
+    const amt = Math.round(data.amount * 100) / 100;
+    const message = fillSmsTemplate(tpl, {
+      "নাম": smsShortName(member.name),
+      "পুরো নাম": member.name,
+      "টাকা": amt.toLocaleString("en-IN"),
+      "মাধ্যম": PAY_METHOD_BN[data.method] ?? data.method,
+      "তারিখ": data.dateLabel,
+    });
+
+    await sendOne(intl, message);
+    return { sent: true, message };
   });

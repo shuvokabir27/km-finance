@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { mintMemberSessionForAdmin } from "@/lib/admin-member-view.functions";
-import { taka, toBn, bnDate } from "@/lib/format";
+import { taka, toBn, bnDate, todayInput, paidAtFromDate } from "@/lib/format";
 import {
   fetchDashboardSummary,
   getCachedDashboardSummary,
@@ -66,6 +66,9 @@ import { ShootingCalendar } from "@/components/shooting-calendar";
 import { QuickDuePaymentDialog } from "@/components/quick-due-payment-dialog";
 import { QuickClientPaymentDialog } from "@/components/quick-client-payment-dialog";
 import { DashboardSharedChannelsSection } from "@/components/dashboard-shared-channels-section";
+import { notifyPaymentSms } from "@/lib/payment-sms";
+import { DEFAULT_SMS_TEMPLATES, fillSmsTemplate, smsShortName } from "@/lib/sms-templates";
+import { useSmsTemplates } from "@/lib/use-sms-templates";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   component: Dashboard,
@@ -237,7 +240,7 @@ function Dashboard() {
 
   const monthName = new Date().toLocaleDateString("bn-BD", { month: "long", year: "numeric" });
 
-  const totalMembers = membersList.length || 16;
+  const totalMembers = membersList.length;
   const activeMembers = totalMembers;
   const totalShootings = allShootingsList.length || 24;
   const monthShootingsCount = allShootingsList.filter((s) => s.shoot_date.slice(0, 7) === todayStr.slice(0, 7)).length || 3;
@@ -263,7 +266,7 @@ function Dashboard() {
         isLoading={isLoading}
         clientDue={totalClientDue}
         clientDueChannelsCount={dueChannelsCount}
-        paidThisMonth={data?.paidThisMonth || 18600}
+        paidThisMonth={data?.paidThisMonth ?? 0}
         totalMembers={totalMembers}
         activeMembers={activeMembers}
       />
@@ -276,28 +279,37 @@ function Dashboard() {
       />
 
       {/* 3. বকেয়া তালিকা বাটন (পূর্বের ৪টি কার্ডের জায়গায় শুধু ১টি বকেয়া তালিকা বাটন) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 overflow-hidden rounded-2xl sm:rounded-3xl border border-rose-200/80 bg-gradient-to-r from-rose-50/90 via-white to-red-50/40 p-3.5 sm:p-5 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="grid h-10 w-10 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-xl sm:rounded-2xl bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-md shadow-rose-500/25">
+      <div className="relative flex flex-col lg:flex-row lg:items-center gap-3.5 lg:gap-5 overflow-hidden rounded-3xl border border-rose-200/80 bg-gradient-to-br from-rose-50 via-white to-red-50/60 p-4 sm:p-5 shadow-sm">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-rose-200/40 blur-3xl" />
+        <div className="relative flex items-center gap-3 min-w-0 lg:flex-1">
+          <div className="grid h-11 w-11 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-md shadow-rose-500/25">
             <Users className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
           <div className="min-w-0">
-            <div className="text-sm sm:text-base font-bold text-slate-800 truncate">
-              সদস্যদের বকেয়া তালিকা
-            </div>
-            <div className="text-[11px] sm:text-xs text-muted-foreground mt-0.5 truncate">
-              মোট বকেয়া: <span className="font-bold text-rose-600">{isLoading ? "…" : taka(data?.outstanding || 0)}</span> · {toBn(String(data?.breakdown?.filter((b) => b.total > 0).length || 0))} জন সদস্যের বকেয়া আছে
-            </div>
+            <div className="text-[15px] sm:text-base font-bold leading-tight text-slate-800">সদস্যদের বকেয়া</div>
+            <div className="mt-0.5 text-[11px] sm:text-xs text-slate-500">কার কত বকেয়া দেখুন ও পরিশোধ করুন</div>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
+        <div className="relative flex items-center justify-between gap-3 rounded-2xl bg-white/80 px-3.5 py-2.5 ring-1 ring-rose-100 lg:min-w-[260px]">
+          <div className="min-w-0">
+            <div className="text-[10px] sm:text-[11px] font-medium text-rose-700/80">মোট বকেয়া</div>
+            <div className="text-xl sm:text-2xl font-extrabold leading-tight text-rose-600 tabular-nums">
+              {isLoading ? "…" : taka(data?.outstanding || 0)}
+            </div>
+          </div>
+          <span className="shrink-0 rounded-full bg-rose-100 px-2.5 py-1 text-[10px] sm:text-[11px] font-bold text-rose-700">
+            {toBn(String(data?.breakdown?.filter((b) => b.total > 0).length || 0))} জন সদস্য
+          </span>
+        </div>
+
+        <div className="relative grid grid-cols-2 lg:flex lg:items-center gap-2 w-full lg:w-auto shrink-0">
           <QuickDuePaymentDialog
             membersWithDue={data?.breakdown}
             trigger={
               <button
                 type="button"
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs font-bold shadow-xs shadow-emerald-600/20 transition hover:scale-[1.02] active:scale-95 cursor-pointer w-full sm:w-auto"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2.5 lg:px-4 text-xs font-bold shadow-xs shadow-emerald-600/20 transition hover:scale-[1.02] active:scale-95 cursor-pointer w-full lg:w-auto"
               >
                 <Wallet className="h-4 w-4" />
                 <span>বকেয়া পরিশোধ</span>
@@ -314,7 +326,7 @@ function Dashboard() {
             trigger={
               <button
                 type="button"
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs font-bold shadow-xs shadow-rose-600/20 transition hover:scale-[1.02] active:scale-95 cursor-pointer w-full sm:w-auto"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2.5 lg:px-4 text-xs font-bold shadow-xs shadow-rose-600/20 transition hover:scale-[1.02] active:scale-95 cursor-pointer w-full lg:w-auto"
               >
                 <Users className="h-4 w-4" />
                 <span>বকেয়া তালিকা</span>
@@ -1055,6 +1067,7 @@ function bnTaka(n: number) {
 }
 
 function DuesDialog() {
+  const { data: smsTpl = DEFAULT_SMS_TEMPLATES } = useSmsTemplates();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"due" | "paid">("due");
   const [search, setSearch] = useState("");
@@ -1067,6 +1080,7 @@ function DuesDialog() {
   const [payMethod, setPayMethod] = useState<PayMethod>("cash");
   const [payAcct, setPayAcct] = useState("");
   const [payNote, setPayNote] = useState("");
+  const [payDate, setPayDate] = useState(() => todayInput());
 
   const { data: payAccounts = [] } = useQuery({
     queryKey: ["member_accounts", payTarget?.id],
@@ -1098,6 +1112,7 @@ function DuesDialog() {
     setPayMethod("cash");
     setPayAcct("");
     setPayNote("");
+    setPayDate(todayInput());
   }
 
   const savePay = useMutation({
@@ -1114,8 +1129,10 @@ function DuesDialog() {
         note: payNote.trim() || null,
         method: payMethod,
         bank_account_number: payMethod !== "cash" && payAcct.trim() ? payAcct.trim() : null,
+        paid_at: paidAtFromDate(payDate),
       });
       if (error) throw error;
+      notifyPaymentSms(payTarget.id, amt, payMethod, paidAtFromDate(payDate));
       if (payMethod !== "cash" && payAcct.trim()) {
         await saveMemberAccountIfNew({
           ownerId: u.user.id,
@@ -1228,14 +1245,16 @@ function DuesDialog() {
   }
 
   function buildMessage(r: DuesMember, link: string) {
+    // ফরম্যাট সেটিংস থেকে বদলানো যায়
+    const base = { "নাম": smsShortName(r.name), "পুরো নাম": r.name, "প্রোফাইল": link };
     if (r.balance > 0) {
       const lastPart =
         r.lastAmount && r.lastDate
           ? `সর্বশেষ পেমেন্ট: ${bnTaka(r.lastAmount)} টাকা, তারিখ ${bnDate(r.lastDate)}।`
           : "এখনো কোনো পেমেন্ট জমা হয়নি।";
-      return `প্রিয় ${r.name}, কুয়াকাটা মাল্টিমিডিয়াতে আপনার বকেয়া ${bnTaka(r.balance)} টাকা। ${lastPart} বিস্তারিত: ${link} - কুয়াকাটা মাল্টিমিডিয়া ফাইন্যান্স`;
+      return fillSmsTemplate(smsTpl.due_reminder, { ...base, "বকেয়া": bnTaka(r.balance), "শেষ পেমেন্ট": lastPart });
     }
-    return `প্রিয় ${r.name}, কুয়াকাটা মাল্টিমিডিয়াতে আপনার সকল ব্যালেন্স পেইড। বর্তমান ব্যালেন্স: ০ টাকা। ধন্যবাদ। বিস্তারিত: ${link} - কুয়াকাটা মাল্টিমিডিয়া ফাইন্যান্স`;
+    return fillSmsTemplate(smsTpl.all_paid, base);
   }
 
   function normalizeWhatsappPhone(phone: string) {
@@ -1723,6 +1742,10 @@ function DuesDialog() {
               </div>
             )}
             <div className="space-y-1.5">
+              <Label className="text-xs">পেমেন্টের তারিখ</Label>
+              <Input type="date" value={payDate} max={todayInput()} onChange={(e) => setPayDate(e.target.value || todayInput())} />
+            </div>
+            <div className="space-y-1.5">
               <Label className="text-xs">নোট (ঐচ্ছিক)</Label>
               <Input value={payNote} onChange={(e) => setPayNote(e.target.value)} placeholder="যেমন: অগ্রিম, বকেয়া" />
             </div>
@@ -2013,7 +2036,7 @@ function KuakataBeachBanner() {
             <h1 className="text-lg sm:text-2xl lg:text-3xl font-black text-slate-900 tracking-tight drop-shadow-xs truncate">
               স্বাগতম, কবির হোসেন শুভ!
             </h1>
-            <p className="mt-0.5 sm:mt-1 text-xs sm:text-sm font-semibold text-slate-700 drop-shadow-xs">
+            <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-sm font-semibold leading-snug text-slate-700 drop-shadow-xs line-clamp-2">
               Kuakata Multimedia এর টিম ম্যানেজমেন্ট ড্যাশবোর্ডে আপনাকে স্বাগতম।
             </p>
           </div>
@@ -2146,7 +2169,7 @@ function TopStatsRow({
         trigger={
           <button
             type="button"
-            className="group relative overflow-hidden rounded-2xl sm:rounded-3xl border border-rose-200/70 bg-gradient-to-br from-rose-50/90 via-white to-red-50/40 p-3 sm:p-5 shadow-xs transition hover:shadow-md hover:-translate-y-0.5 text-left cursor-pointer w-full flex flex-col justify-between"
+            className="group relative overflow-hidden rounded-2xl sm:rounded-3xl border border-rose-200/70 bg-gradient-to-br from-rose-50/90 via-white to-red-50/40 p-3.5 sm:p-5 shadow-xs transition hover:shadow-lg hover:-translate-y-0.5 text-left cursor-pointer w-full flex flex-col justify-between"
           >
             <div className="flex items-center justify-between gap-1.5">
               <div className="grid h-9 w-9 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-xl sm:rounded-2xl bg-rose-600 text-white shadow-md shadow-rose-600/25 group-hover:scale-105 transition-transform">
@@ -2158,7 +2181,7 @@ function TopStatsRow({
             </div>
             <div className="mt-2.5 sm:mt-3">
               <div className="text-[11px] sm:text-xs font-semibold text-rose-800">মোট বকেয়া</div>
-              <div className="text-lg sm:text-2xl lg:text-3xl font-black text-rose-600 tracking-tight leading-tight mt-0.5 truncate">
+              <div className="text-xl sm:text-2xl lg:text-3xl font-black tabular-nums text-rose-600 tracking-tight leading-tight mt-0.5 truncate">
                 {taka(totalDue)}
               </div>
               <div className="mt-1 text-[10px] sm:text-[11px] text-slate-500 font-medium truncate">
@@ -2172,7 +2195,7 @@ function TopStatsRow({
       {/* 2. ক্লায়েন্ট বকেয়া */}
       <Link
         to="/client-dues"
-        className="group relative overflow-hidden rounded-2xl sm:rounded-3xl border border-emerald-200/70 bg-gradient-to-br from-emerald-50/90 via-white to-green-50/40 p-3 sm:p-5 shadow-xs transition hover:shadow-md hover:-translate-y-0.5 flex flex-col justify-between"
+        className="group relative overflow-hidden rounded-2xl sm:rounded-3xl border border-emerald-200/70 bg-gradient-to-br from-emerald-50/90 via-white to-green-50/40 p-3.5 sm:p-5 shadow-xs transition hover:shadow-lg hover:-translate-y-0.5 flex flex-col justify-between"
       >
         <div className="flex items-center justify-between gap-1.5">
           <div className="grid h-9 w-9 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-xl sm:rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-600/25 group-hover:scale-105 transition-transform">
@@ -2184,7 +2207,7 @@ function TopStatsRow({
         </div>
         <div className="mt-2.5 sm:mt-3">
           <div className="text-[11px] sm:text-xs font-semibold text-emerald-800">ক্লায়েন্ট বকেয়া</div>
-          <div className="text-lg sm:text-2xl lg:text-3xl font-black text-emerald-700 tracking-tight leading-tight mt-0.5 truncate">
+          <div className="text-xl sm:text-2xl lg:text-3xl font-black tabular-nums text-emerald-700 tracking-tight leading-tight mt-0.5 truncate">
             {taka(clientDue)}
           </div>
           <div className="mt-1 text-[10px] sm:text-[11px] text-slate-500 font-medium truncate">
@@ -2196,19 +2219,19 @@ function TopStatsRow({
       {/* 3. মোট পেমেন্ট */}
       <Link
         to="/payments"
-        className="group relative overflow-hidden rounded-2xl sm:rounded-3xl border border-amber-200/70 bg-gradient-to-br from-amber-50/90 via-white to-orange-50/40 p-3 sm:p-5 shadow-xs transition hover:shadow-md hover:-translate-y-0.5 flex flex-col justify-between"
+        className="group relative overflow-hidden rounded-2xl sm:rounded-3xl border border-amber-200/70 bg-gradient-to-br from-amber-50/90 via-white to-orange-50/40 p-3.5 sm:p-5 shadow-xs transition hover:shadow-lg hover:-translate-y-0.5 flex flex-col justify-between"
       >
         <div className="flex items-center justify-between gap-1.5">
           <div className="grid h-9 w-9 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-xl sm:rounded-2xl bg-amber-500 text-white shadow-md shadow-amber-500/25 group-hover:scale-105 transition-transform">
             <Wallet className="h-4.5 w-4.5 sm:h-6 sm:w-6" />
           </div>
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-bold text-emerald-700 shrink-0">
-            ↑ +৫%
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-bold text-amber-800 shrink-0">
+            এই মাস
           </span>
         </div>
         <div className="mt-2.5 sm:mt-3">
           <div className="text-[11px] sm:text-xs font-semibold text-amber-800">মোট পেমেন্ট</div>
-          <div className="text-lg sm:text-2xl lg:text-3xl font-black text-slate-800 tracking-tight leading-tight mt-0.5 truncate">
+          <div className="text-xl sm:text-2xl lg:text-3xl font-black tabular-nums text-slate-800 tracking-tight leading-tight mt-0.5 truncate">
             {taka(paidThisMonth)}
           </div>
           <div className="mt-1 text-[10px] sm:text-[11px] text-slate-500 font-medium truncate">
@@ -2220,19 +2243,19 @@ function TopStatsRow({
       {/* 4. মোট সদস্য */}
       <Link
         to="/members"
-        className="group relative overflow-hidden rounded-2xl sm:rounded-3xl border border-sky-200/70 bg-gradient-to-br from-sky-50/90 via-white to-blue-50/40 p-3 sm:p-5 shadow-xs transition hover:shadow-md hover:-translate-y-0.5 flex flex-col justify-between"
+        className="group relative overflow-hidden rounded-2xl sm:rounded-3xl border border-sky-200/70 bg-gradient-to-br from-sky-50/90 via-white to-blue-50/40 p-3.5 sm:p-5 shadow-xs transition hover:shadow-lg hover:-translate-y-0.5 flex flex-col justify-between"
       >
         <div className="flex items-center justify-between gap-1.5">
           <div className="grid h-9 w-9 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-xl sm:rounded-2xl bg-sky-600 text-white shadow-md shadow-sky-600/25 group-hover:scale-105 transition-transform">
             <Users className="h-4.5 w-4.5 sm:h-6 sm:w-6" />
           </div>
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-bold text-emerald-700 shrink-0">
-            ↑ +২
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-bold text-sky-800 shrink-0">
+            টিম
           </span>
         </div>
         <div className="mt-2.5 sm:mt-3">
           <div className="text-[11px] sm:text-xs font-semibold text-sky-800">মোট সদস্য</div>
-          <div className="text-lg sm:text-2xl lg:text-3xl font-black text-slate-800 tracking-tight leading-tight mt-0.5 truncate">
+          <div className="text-xl sm:text-2xl lg:text-3xl font-black tabular-nums text-slate-800 tracking-tight leading-tight mt-0.5 truncate">
             {toBn(String(totalMembers))}
           </div>
           <div className="mt-1 text-[10px] sm:text-[11px] text-slate-500 font-medium truncate">
@@ -2321,13 +2344,15 @@ function MonthlySummaryChart() {
     });
   }, [shootings, summaries]);
 
+  const [showAllShoots, setShowAllShoots] = useState(false);
+
   const totalMonthExpense = useMemo(
     () => chartData.reduce((acc, c) => acc + c.total, 0),
     [chartData],
   );
 
   return (
-    <section className="rounded-3xl border border-border/70 bg-card p-5 shadow-xs flex flex-col h-full">
+    <section className="rounded-3xl border border-border/70 bg-card p-4 sm:p-5 shadow-sm flex flex-col h-full">
       {/* Header */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -2338,7 +2363,7 @@ function MonthlySummaryChart() {
             <h2 className="text-sm font-bold text-slate-800">চলতি মাসের শুটিং ও খরচ</h2>
             <div className="text-[11px] text-slate-500 font-medium">
               মোট {toBn(String(shootings.length))} টি শুটিং • মোট খরচ:{" "}
-              <span className="font-bold text-red-600">৳ {taka(totalMonthExpense)}</span>
+              <span className="font-bold text-red-600">{taka(totalMonthExpense)}</span>
             </div>
           </div>
         </div>
@@ -2367,13 +2392,13 @@ function MonthlySummaryChart() {
 
         {chartData.length > 0 && (
           <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 rounded-full px-2.5 py-0.5">
-            গড়: ৳ {taka(Math.round(totalMonthExpense / (chartData.length || 1)))}/শুটিং
+            গড়: {taka(Math.round(totalMonthExpense / (chartData.length || 1)))}/শুটিং
           </span>
         )}
       </div>
 
       {/* Chart Canvas */}
-      <div className="h-56 w-full flex-1">
+      <div className="h-56 w-full shrink-0 lg:h-auto lg:min-h-56 lg:flex-1">
         {isLoading ? (
           <div className="flex h-full items-center justify-center">
             <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -2443,16 +2468,16 @@ function MonthlySummaryChart() {
                         <div className="space-y-1 text-xs border-t border-slate-800 pt-2">
                           <div className="flex justify-between items-center">
                             <span className="text-slate-300">মোট খরচ:</span>
-                            <span className="font-extrabold text-amber-400">৳ {taka(d.total)}</span>
+                            <span className="font-extrabold text-amber-400">{taka(d.total)}</span>
                           </div>
                           <div className="flex justify-between items-center text-[11px] text-slate-400">
                             <span>হাজিরা খরচ ({toBn(String(d.present))} জন):</span>
-                            <span>৳ {taka(d.att)}</span>
+                            <span>{taka(d.att)}</span>
                           </div>
                           {d.extra > 0 && (
                             <div className="flex justify-between items-center text-[11px] text-slate-400">
                               <span>অন্যান্য খরচ:</span>
-                              <span>৳ {taka(d.extra)}</span>
+                              <span>{taka(d.extra)}</span>
                             </div>
                           )}
                         </div>
@@ -2473,26 +2498,39 @@ function MonthlySummaryChart() {
         )}
       </div>
 
-      {/* Running Month Shootings Chips List */}
+      {/* Running Month Shootings List (মোবাইলে প্রথম ৫টি, বাকিগুলো "আরও দেখুন" এ) */}
       {chartData.length > 0 && (
-        <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap gap-2 items-center">
-          {chartData.map((s, idx) => (
-            <Link
-              key={s.id}
-              to="/shootings"
-              className="group flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-red-50 hover:border-red-200 px-3 py-1.5 text-xs transition active:scale-95"
+        <div className="mt-3 pt-3 border-t border-slate-100">
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-1.5 sm:gap-2">
+            {chartData.map((s, idx) => (
+              <Link
+                key={s.id}
+                to="/shootings"
+                className={`group items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-red-50 hover:border-red-200 px-2.5 py-2 sm:px-3 sm:py-1.5 text-xs transition active:scale-[0.98] ${
+                  !showAllShoots && idx >= 5 ? "hidden sm:flex" : "flex"
+                }`}
+              >
+                <div className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-red-100 text-red-600 font-bold text-[10px] group-hover:bg-red-500 group-hover:text-white transition">
+                  {toBn(String(idx + 1))}
+                </div>
+                <span className="min-w-0 flex-1 sm:flex-none font-semibold text-slate-800 group-hover:text-red-700 sm:max-w-[120px] truncate">
+                  {s.name}
+                </span>
+                <span className="shrink-0 font-bold text-red-600 bg-white px-2 py-0.5 rounded-lg border border-slate-200/60 shadow-2xs tabular-nums">
+                  {taka(s.total)}
+                </span>
+              </Link>
+            ))}
+          </div>
+          {chartData.length > 5 && (
+            <button
+              type="button"
+              onClick={() => setShowAllShoots((v) => !v)}
+              className="mt-2 w-full rounded-xl border border-dashed border-red-200 bg-red-50/50 py-2 text-xs font-bold text-red-600 transition hover:bg-red-50 sm:hidden"
             >
-              <div className="grid h-5 w-5 place-items-center rounded-md bg-red-100 text-red-600 font-bold text-[10px] group-hover:bg-red-500 group-hover:text-white transition">
-                {toBn(String(idx + 1))}
-              </div>
-              <span className="font-semibold text-slate-800 group-hover:text-red-700 max-w-[120px] truncate">
-                {s.name}
-              </span>
-              <span className="font-bold text-red-600 bg-white px-2 py-0.5 rounded-lg border border-slate-200/60 shadow-2xs">
-                ৳ {taka(s.total)}
-              </span>
-            </Link>
-          ))}
+              {showAllShoots ? "কম দেখুন" : `আরও ${toBn(String(chartData.length - 5))} টি দেখুন`}
+            </button>
+          )}
         </div>
       )}
     </section>
@@ -2615,10 +2653,10 @@ function RecentActivityFeed({
   }, [recentPayments, recentShootings, recentAttendance, todayStr]);
 
   return (
-    <section className="rounded-3xl border border-border/70 bg-card p-5 shadow-xs flex flex-col h-full">
+    <section className="rounded-3xl border border-border/70 bg-card p-4 sm:p-5 shadow-sm flex flex-col h-full">
       <div className="mb-4 flex items-center justify-between">
         <h2 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
-          <CalendarDays className="h-4 w-4 text-red-600" /> সাম্প্রতিক কার্যক্রম
+          <span className="grid h-7 w-7 place-items-center rounded-lg bg-red-600 text-white shadow-xs"><CalendarDays className="h-4 w-4" /></span> সাম্প্রতিক কার্যক্রম
         </h2>
         <Link
           to="/payments"
@@ -2692,34 +2730,73 @@ function AdvancePaymentsDialog({
       <DialogTrigger asChild>
         <button
           type="button"
-          className="group relative flex w-full flex-col sm:flex-row sm:items-center justify-between gap-3 overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 p-3.5 sm:p-5 text-left text-white shadow-lg shadow-violet-500/30 ring-4 ring-violet-200/70 transition hover:shadow-xl hover:shadow-violet-500/40 hover:scale-[1.005] cursor-pointer"
+          className="group relative w-full overflow-hidden rounded-3xl bg-gradient-to-br from-violet-600 via-purple-600 to-indigo-700 p-4 sm:p-5 text-left text-white shadow-lg shadow-violet-600/25 ring-1 ring-violet-400/40 transition hover:shadow-xl hover:shadow-violet-600/35 active:scale-[0.99] cursor-pointer"
         >
-          <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" />
-          <div className="relative flex items-center gap-3 min-w-0">
-            <div className="grid h-10 w-10 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-xl sm:rounded-2xl bg-white/20 text-white ring-1 ring-white/30 backdrop-blur-sm">
-              <BadgeDollarSign className="h-5 w-5 sm:h-6 sm:w-6" />
+          {/* decorative glows */}
+          <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-fuchsia-400/25 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-16 -left-10 h-40 w-40 rounded-full bg-indigo-400/30 blur-3xl" />
+
+          <div className="relative flex flex-col gap-3.5 lg:flex-row lg:items-center lg:gap-5">
+            {/* title */}
+            <div className="flex items-center gap-3 min-w-0 lg:flex-1">
+              <div className="grid h-11 w-11 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-2xl bg-white/15 ring-1 ring-white/25 backdrop-blur-sm">
+                <BadgeDollarSign className="h-5 w-5 sm:h-6 sm:w-6" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-[15px] sm:text-base font-bold leading-tight">অগ্রিম পেমেন্ট</span>
+                  {advanceRows.length > 0 && (
+                    <span className="relative flex h-2 w-2 shrink-0">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-300 opacity-75" />
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-300" />
+                    </span>
+                  )}
+                </div>
+                <div className="mt-0.5 text-[11px] sm:text-xs leading-snug text-violet-100/90">
+                  কাকে কাকে অগ্রিম দেয়া হয়েছে দেখুন
+                </div>
+              </div>
+              {/* mobile arrow */}
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-violet-700 shadow-sm transition group-hover:rotate-12 lg:hidden">
+                <ArrowUpRight className="h-4 w-4" />
+              </span>
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-sm sm:text-base font-bold truncate">অগ্রিম পেমেন্ট</span>
+
+            {/* stats */}
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-white/10 px-3.5 py-2.5 ring-1 ring-white/15 backdrop-blur-sm lg:min-w-[260px]">
+              <div className="min-w-0">
+                <div className="text-[10px] sm:text-[11px] font-medium uppercase tracking-wide text-violet-100/80">মোট অগ্রিম</div>
+                <div className="text-xl sm:text-2xl font-extrabold leading-tight text-amber-300 tabular-nums">
+                  {loading ? "…" : taka(total)}
+                </div>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-1">
                 {advanceRows.length > 0 && (
-                  <span className="relative flex h-2 w-2 shrink-0">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-300 opacity-75" />
-                    <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-300" />
-                  </span>
+                  <div className="flex -space-x-2">
+                    {advanceRows.slice(0, 4).map((r) => (
+                      <MemberAvatar
+                        key={r.id}
+                        name={r.name}
+                        photoUrl={r.photo_url}
+                        size="sm"
+                        className="ring-2 ring-violet-600"
+                      />
+                    ))}
+                  </div>
                 )}
-              </div>
-              <div className="text-[11px] sm:text-xs text-violet-100 mt-0.5 truncate">
-                মোট অগ্রিম: <span className="text-sm sm:text-base font-extrabold text-amber-300">{loading ? "…" : taka(total)}</span> ·{" "}
-                {toBn(String(advanceRows.length))} জন সদস্যকে অগ্রিম দেয়া হয়েছে
+                <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold text-white">
+                  {toBn(String(advanceRows.length))} জন সদস্য
+                </span>
               </div>
             </div>
+
+            {/* desktop button */}
+            <span className="hidden lg:inline-flex items-center justify-center gap-1.5 rounded-2xl bg-white text-violet-700 group-hover:bg-violet-50 px-4 py-2.5 text-xs font-bold shadow-sm transition shrink-0">
+              <Users className="h-4 w-4" />
+              <span>অগ্রিম তালিকা</span>
+              <ArrowUpRight className="h-4 w-4" />
+            </span>
           </div>
-          <span className="relative inline-flex items-center justify-center gap-1.5 rounded-xl sm:rounded-2xl bg-white text-violet-700 group-hover:bg-violet-50 px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs font-bold shadow-sm transition w-full sm:w-auto shrink-0">
-            <Users className="h-4 w-4" />
-            <span>অগ্রিম তালিকা</span>
-            <ArrowUpRight className="h-4 w-4" />
-          </span>
         </button>
       </DialogTrigger>
       <DialogContent className="max-w-md p-0 gap-0 overflow-hidden">

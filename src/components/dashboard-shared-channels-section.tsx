@@ -51,6 +51,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
+import { notifyPaymentSms } from "@/lib/payment-sms";
 
 export function DashboardSharedChannelsSection() {
   const { data: summary = [], isLoading } = useSharedSummary();
@@ -909,6 +910,7 @@ function QuickSharedPaymentDialog({
           note: note.trim() || null,
         });
         if (error) throw error;
+        notifyPaymentSms(mId, amt, method, date);
       }
     },
     onSuccess: () => {

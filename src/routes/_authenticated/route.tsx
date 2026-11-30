@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet, redirect, Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Users, CalendarCheck, BadgeDollarSign, LogOut, LayoutDashboard, Clapperboard, Settings as SettingsIcon, UserSearch, MoreHorizontal, MessageSquare, Tv, FileText, PartyPopper, Wallet, Handshake, Search, Bell, User } from "lucide-react";
+import { Users, CalendarCheck, BadgeDollarSign, LogOut, LayoutDashboard, Clapperboard, Settings as SettingsIcon, UserSearch, MoreHorizontal, MessageSquare, Tv, FileText, PartyPopper, Wallet, Handshake, Search, Bell, User, MapPin } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { toast } from "sonner";
 import { InstallAppButton } from "@/components/install-app-button";
@@ -43,6 +43,7 @@ const MORE_NAV = [
   { to: "/payments", label: "পেমেন্ট হিসাব", icon: BadgeDollarSign },
   { to: "/client-dues", label: "ক্লায়েন্ট হিসাব", icon: Wallet },
   { to: "/shared-channels", label: "শেয়ার চ্যানেল", icon: Handshake },
+  { to: "/locations", label: "লোকেশন", icon: MapPin },
   { to: "/reports", label: "রিপোর্টস", icon: FileText },
   { to: "/account-check", label: "একাউন্ট চেকিং", icon: UserSearch },
   { to: "/sms", label: "SMS", icon: MessageSquare },
@@ -406,6 +407,8 @@ function AuthedLayout() {
               <SheetContent
                 side="bottom"
                 className="left-1/2 top-1/2 bottom-auto right-auto h-auto w-[92%] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-3xl border-white/30 bg-white/20 p-6 shadow-2xl backdrop-blur-2xl sm:max-w-md dark:bg-white/10"
+                // বাইরে ক্লিক করলে মেনু বন্ধ হবে না — শুধু ✕ বাটন বা কোনো অপশনে চাপ দিলে বন্ধ হবে
+                onInteractOutside={(e) => e.preventDefault()}
               >
                 <SheetHeader>
                   <SheetTitle className="more-menu-title">আরও মেনু</SheetTitle>

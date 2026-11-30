@@ -15,7 +15,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { taka, bnDate, toBn } from "@/lib/format";
+import { taka, bnDate, toBn, todayInput, paidAtFromDate } from "@/lib/format";
 import {
   Wallet,
   Landmark,
@@ -30,12 +30,18 @@ import {
   Receipt,
   Layers,
   BadgeDollarSign,
+  Pencil,
+  Lock,
+  ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import { MemberAvatar } from "@/components/member-avatar";
 import { BrandAvatar } from "@/lib/brand";
 import { ACCOUNT_KIND_LABEL, type AccountKind } from "@/lib/bd-banks";
 import { saveMemberAccountIfNew } from "@/lib/save-member-account";
+import { useServerFn } from "@tanstack/react-start";
+import { updatePaymentWithPin } from "@/lib/payment-edit.functions";
+import { notifyPaymentSms } from "@/lib/payment-sms";
 
 export const Route = createFileRoute("/_authenticated/payments")({
   component: PaymentsPage,
@@ -94,7 +100,9 @@ function PaymentsPage() {
   const [note, setNote] = useState("");
   const [method, setMethod] = useState<PayMethod>("cash");
   const [bankAcct, setBankAcct] = useState("");
+  const [payDate, setPayDate] = useState(() => todayInput());
   const [showAll, setShowAll] = useState(false);
+  const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
   const [historyFilter, setHistoryFilter] = useState<"all" | "main" | "shared">("all");
   const [combinedOpen, setCombinedOpen] = useState(false);
 
@@ -284,11 +292,13 @@ function PaymentsPage() {
         member_id: memberId,
         channel_id: targetChannelId, // null for main, uuid for shared channel
         amount: amt,
+        paid_at: paidAtFromDate(payDate),
         note: note.trim() || null,
         method,
         bank_account_number: method !== "cash" && bankAcct.trim() ? bankAcct.trim() : null,
       });
       if (error) throw error;
+      notifyPaymentSms(memberId, amt, method, paidAtFromDate(payDate));
 
       if (method !== "cash" && bankAcct.trim()) {
         await saveMemberAccountIfNew({
@@ -318,6 +328,7 @@ function PaymentsPage() {
       setAmount("");
       setNote("");
       setBankAcct("");
+      setPayDate(todayInput());
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -772,6 +783,25 @@ function PaymentsPage() {
           </div>
         </div>
 
+        {/* Payment Date — ডিফল্ট আজকের তারিখ, চাইলে বদলানো যাবে */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <Label className="text-xs font-bold">পেমেন্টের তারিখ</Label>
+            {payDate !== todayInput() && (
+              <button type="button" onClick={() => setPayDate(todayInput())} className="text-[11px] font-bold text-primary hover:underline">
+                আজকের তারিখ
+              </button>
+            )}
+          </div>
+          <Input
+            type="date"
+            value={payDate}
+            max={todayInput()}
+            onChange={(e) => setPayDate(e.target.value || todayInput())}
+            className="h-11 rounded-xl"
+          />
+        </div>
+
         {/* Payment Method */}
         <div className="space-y-1.5">
           <Label className="text-xs font-bold">পেমেন্ট মাধ্যম</Label>
@@ -980,8 +1010,18 @@ function PaymentsPage() {
                       )}
                     </div>
 
+                    <div className="flex shrink-0 items-center gap-1.5">
                     <div className="font-roboto font-black text-base text-success tracking-tight bg-success/10 px-2.5 py-0.5 rounded-lg border border-success/20 shrink-0">
                       {taka(p.amount)}
+                    </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditingPayment(p)}
+                        aria-label="পেমেন্ট এডিট"
+                        className="grid h-7 w-7 place-items-center rounded-lg border text-muted-foreground transition hover:border-primary hover:text-primary"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </div>
 
@@ -1014,6 +1054,7 @@ function PaymentsPage() {
           </div>
         )}
       </div>
+      <EditPaymentDialog payment={editingPayment} onOpenChange={(o) => !o && setEditingPayment(null)} />
     </div>
   );
 }
@@ -1042,11 +1083,13 @@ function CombinedPayDialog({
   const [sharedAmts, setSharedAmts] = useState<Record<string, string>>({});
   const [method, setMethod] = useState<PayMethod>("cash");
   const [bankAcct, setBankAcct] = useState("");
+  const [payDate, setPayDate] = useState(() => todayInput());
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Initialize amounts when dialog opens
   useEffect(() => {
     if (!open) return;
+    setPayDate(todayInput());
     setMainAmt(mainBalance > 0 ? String(Math.round(mainBalance)) : "0");
     const initShared: Record<string, string> = {};
     for (const ch of sharedBalances) {
@@ -1090,6 +1133,7 @@ function CombinedPayDialog({
           method,
           bank_account_number: method !== "cash" && bankAcct.trim() ? bankAcct.trim() : null,
           note: "মূল বেতন/হাজিরা পরিশোধ (একত্রে)",
+          paid_at: paidAtFromDate(payDate),
         });
         if (error) throw error;
       }
@@ -1106,6 +1150,7 @@ function CombinedPayDialog({
             method,
             bank_account_number: method !== "cash" && bankAcct.trim() ? bankAcct.trim() : null,
             note: `${ch.channel_name} — হাজিরা পরিশোধ (একত্রে)`,
+            paid_at: paidAtFromDate(payDate),
           });
           if (error) throw error;
         }
@@ -1123,6 +1168,7 @@ function CombinedPayDialog({
       }
 
       toast.success(`একত্রে মোট ${taka(totalCombined)} সফলভাবে পরিশোধ করা হয়েছে`);
+      notifyPaymentSms(member.id, totalCombined, method, paidAtFromDate(payDate));
       onSuccess();
       onOpenChange(false);
     } catch (err: any) {
@@ -1213,6 +1259,18 @@ function CombinedPayDialog({
             </div>
           </div>
 
+          {/* Payment Date — ডিফল্ট আজকের তারিখ */}
+          <div className="space-y-1.5">
+            <Label className="text-xs font-bold">পেমেন্টের তারিখ</Label>
+            <Input
+              type="date"
+              value={payDate}
+              max={todayInput()}
+              onChange={(e) => setPayDate(e.target.value || todayInput())}
+              className="h-10 rounded-xl"
+            />
+          </div>
+
           {/* Payment Method */}
           <div className="space-y-1.5">
             <Label className="text-xs font-bold">পেমেন্ট মাধ্যম</Label>
@@ -1258,6 +1316,209 @@ function CombinedPayDialog({
           >
             {isSubmitting ? "পরিশোধ হচ্ছে…" : `একত্রে ${taka(totalCombined)} নিশ্চিত করুন`}
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// পেমেন্ট এডিট ডায়ালগ — সেভ করার আগে লগইন পিন দিতে হয় (সার্ভারে যাচাই হয়)
+// -----------------------------------------------------------------------------
+function toLocalDateInput(iso: string) {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function EditPaymentDialog({
+  payment,
+  onOpenChange,
+}: {
+  payment: Payment | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const qc = useQueryClient();
+  const updateFn = useServerFn(updatePaymentWithPin);
+  const [step, setStep] = useState<"form" | "pin">("form");
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState("");
+  const [method, setMethod] = useState<PayMethod>("cash");
+  const [bankAcct, setBankAcct] = useState("");
+  const [note, setNote] = useState("");
+  const [pin, setPin] = useState("");
+  const [pinErr, setPinErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!payment) return;
+    setStep("form");
+    setAmount(String(Number(payment.amount)));
+    setDate(toLocalDateInput(payment.paid_at));
+    setMethod((payment.method ?? "cash") as PayMethod);
+    setBankAcct(payment.bank_account_number ?? "");
+    setNote(payment.note ?? "");
+    setPin("");
+    setPinErr(null);
+  }, [payment]);
+
+  const amt = Number(amount);
+  const formValid = Number.isFinite(amt) && amt > 0 && !!date;
+  const changed =
+    !!payment &&
+    (amt !== Number(payment.amount) ||
+      date !== toLocalDateInput(payment.paid_at) ||
+      method !== ((payment.method ?? "cash") as PayMethod) ||
+      (method !== "cash" && bankAcct.trim() !== (payment.bank_account_number ?? "")) ||
+      note.trim() !== (payment.note ?? ""));
+
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!payment) throw new Error("পেমেন্ট নেই");
+      // তারিখ না বদলালে আগের সময়ই থাকে; বদলালে আগের সময় রেখে নতুন দিনে বসাই
+      const orig = new Date(payment.paid_at);
+      let paidAt = payment.paid_at;
+      if (date !== toLocalDateInput(payment.paid_at)) {
+        const [y, m, d] = date.split("-").map(Number);
+        paidAt = new Date(y, m - 1, d, orig.getHours(), orig.getMinutes(), orig.getSeconds()).toISOString();
+      }
+      await updateFn({
+        data: {
+          pin,
+          paymentId: payment.id,
+          amount: amt,
+          paidAt,
+          method,
+          note: note.trim() || null,
+          bankAccountNumber: method === "cash" ? null : bankAcct.trim() || null,
+        },
+      });
+    },
+    onSuccess: () => {
+      ["payments", "balance", "member-shared-balances", "balances", "dashboard", "dues-breakdown", "dashboard-recent-payments"].forEach(
+        (k) => qc.invalidateQueries({ queryKey: [k] }),
+      );
+      toast.success("পেমেন্ট আপডেট হয়েছে");
+      onOpenChange(false);
+    },
+    onError: (e: Error) => {
+      setPinErr(e.message);
+      setPin("");
+    },
+  });
+
+  return (
+    <Dialog open={!!payment} onOpenChange={(o) => !save.isPending && onOpenChange(o)}>
+      <DialogContent className="max-w-md" onInteractOutside={(e) => e.preventDefault()}>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            {step === "pin" ? <Lock className="h-4 w-4 text-primary" /> : <Pencil className="h-4 w-4 text-primary" />}
+            {step === "pin" ? "লগইন পিন দিন" : "পেমেন্ট এডিট"}
+          </DialogTitle>
+        </DialogHeader>
+
+        {payment && (
+          <div className="flex items-center gap-3 rounded-xl border bg-muted/30 p-3">
+            <MemberAvatar name={payment.members?.name ?? "?"} photoUrl={payment.members?.photo_url} size="md" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-semibold">{payment.members?.name ?? "সদস্য"}</div>
+              <div className="text-xs text-muted-foreground">
+                আগে: <span className="font-roboto font-bold text-foreground">{taka(payment.amount)}</span> · {bnDate(payment.paid_at)}
+                {payment.channels?.name ? ` · ${payment.channels.name}` : ""}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {step === "form" ? (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">টাকার পরিমাণ</Label>
+                <Input
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))}
+                  className="font-roboto font-bold"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">তারিখ</Label>
+                <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">পেমেন্ট মাধ্যম</Label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(Object.keys(METHOD_LABEL) as PayMethod[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMethod(m)}
+                    className={`rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${
+                      method === m ? "border-primary bg-primary text-primary-foreground" : "hover:border-primary/50"
+                    }`}
+                  >
+                    {METHOD_LABEL[m]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {method !== "cash" && (
+              <div className="space-y-1.5">
+                <Label className="text-xs">অ্যাকাউন্ট নম্বর (ঐচ্ছিক)</Label>
+                <Input value={bankAcct} onChange={(e) => setBankAcct(e.target.value)} className="font-roboto" />
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label className="text-xs">নোট (ঐচ্ছিক)</Label>
+              <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} className="resize-none" />
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="rounded-xl bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
+              নতুন: <span className="font-roboto font-bold text-foreground">{taka(amt)}</span> · {bnDate(date)} · {METHOD_LABEL[method]}
+            </div>
+            <p className="text-sm text-muted-foreground">পরিবর্তন সেভ করতে আপনার ৪ ডিজিটের লগইন পিন দিন।</p>
+            <Input
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              autoFocus
+              maxLength={4}
+              value={pin}
+              onChange={(e) => {
+                setPin(e.target.value.replace(/\D/g, "").slice(0, 4));
+                setPinErr(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && pin.length === 4 && !save.isPending) save.mutate();
+              }}
+              placeholder="••••"
+              className="h-12 text-center text-2xl tracking-[0.6em] font-roboto"
+            />
+            {pinErr && <p className="text-xs font-medium text-destructive">{pinErr}</p>}
+          </div>
+        )}
+
+        <DialogFooter className="gap-2">
+          {step === "form" ? (
+            <>
+              <Button variant="outline" onClick={() => onOpenChange(false)}>বাতিল</Button>
+              <Button onClick={() => setStep("pin")} disabled={!formValid || !changed} className="gap-1.5">
+                <Lock className="h-4 w-4" /> পিন দিয়ে সেভ
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="outline" onClick={() => { setStep("form"); setPin(""); setPinErr(null); }} disabled={save.isPending} className="gap-1.5">
+                <ArrowLeft className="h-4 w-4" /> ফিরে যান
+              </Button>
+              <Button onClick={() => save.mutate()} disabled={pin.length !== 4 || save.isPending} className="gap-1.5">
+                <CheckCircle2 className="h-4 w-4" />
+                {save.isPending ? "যাচাই হচ্ছে…" : "নিশ্চিত করুন"}
+              </Button>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
