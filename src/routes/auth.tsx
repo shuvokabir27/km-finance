@@ -1,4 +1,5 @@
-import { createFileRoute, Navigate, useSearch } from "@tanstack/react-router";
+import { createFileRoute, Navigate, useNavigate, useSearch } from "@tanstack/react-router";
+import { MemberOtpGate } from "@/components/member-otp-gate";
 import { Mail, KeyRound, ArrowLeft, Phone, ShieldCheck, AlertCircle, LogOut, Lock, User, Loader2, ArrowRight, Wallet, Users, Banknote, BarChart3 } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
@@ -28,6 +29,9 @@ type Step = "credentials" | "code" | "reset_pin";
 function AuthPage() {
   const { user, loading } = useAuth();
   const { denied } = useSearch({ from: "/auth" });
+  const navigate = useNavigate();
+  // ডিফল্টে সদস্য লগইন; "Finance" চাপলে এডমিন লগইন
+  const [portal, setPortal] = useState<"member" | "admin">(denied ? "admin" : "member");
   const [mode, setMode] = useState<Mode>("pin");
   const [step, setStep] = useState<Step>("credentials");
 
@@ -326,7 +330,14 @@ function AuthPage() {
           </div>
           <div className="leading-tight">
             <p className="text-base font-bold tracking-tight">Kuakata Multimedia</p>
-            <p className="text-xs font-medium text-white/70">Finance Suite</p>
+            <button
+              type="button"
+              onClick={() => setPortal("admin")}
+              className="text-xs font-medium text-white/70 underline-offset-4 transition hover:text-white hover:underline"
+              title="এডমিন লগইন"
+            >
+              Finance Suite
+            </button>
           </div>
         </div>
 
@@ -373,16 +384,53 @@ function AuthPage() {
 
         <div className="relative w-full max-w-[400px]">
           {/* Mobile brand header */}
-          <div className="mb-8 flex flex-col items-center gap-3 text-center lg:hidden">
+          <div className={`mb-8 flex-col items-center gap-3 text-center lg:hidden ${portal === "admin" ? "flex" : "hidden"}`}>
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white p-2 shadow-md ring-1 ring-black/5 dark:bg-zinc-900 dark:ring-white/10">
               <img src={kmLogo} alt="Kuakata Multimedia" className="h-full w-full object-contain" />
             </div>
             <div>
               <p className="text-lg font-bold tracking-tight">Kuakata Multimedia</p>
-              <p className="text-xs font-medium text-muted-foreground">টিম ও বেতন ব্যবস্থাপনা</p>
+              <button
+                type="button"
+                onClick={() => setPortal("admin")}
+                className="text-xs font-medium text-muted-foreground underline-offset-4 transition hover:text-red-600 hover:underline"
+                title="এডমিন লগইন"
+              >
+                Finance Suite
+              </button>
             </div>
           </div>
 
+          {portal === "member" ? (
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_-12px_rgba(0,0,0,0.12)] sm:p-8">
+              <MemberOtpGate
+                embedded
+                error={null}
+                onLogin={(session, memberId) => {
+                  localStorage.setItem(`km-member-session:${memberId}`, session);
+                  navigate({ to: "/p/$memberId", params: { memberId }, search: { t: "" } });
+                }}
+              />
+
+              {/* Admin (Finance) login */}
+              <div className="mt-6">
+                <div className="relative mb-5 flex items-center">
+                  <div className="flex-1 border-t border-border" />
+                  <span className="px-3 text-xs font-medium text-muted-foreground">অথবা</span>
+                  <div className="flex-1 border-t border-border" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPortal("admin")}
+                  className="group flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-600 bg-red-600 text-sm font-semibold text-white shadow-sm shadow-red-600/25 transition hover:bg-red-700 active:scale-[0.99]"
+                >
+                  <Wallet className="h-4 w-4" />
+                  Finance
+                  <ArrowRight className="h-4 w-4 opacity-80 transition-transform group-hover:translate-x-0.5" />
+                </button>
+              </div>
+            </div>
+          ) : (
           <div className="rounded-2xl border border-border bg-card p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_-12px_rgba(0,0,0,0.12)] sm:p-8">
             {/* Heading */}
             <div className="mb-6 space-y-1.5">
@@ -736,16 +784,18 @@ function AuthPage() {
                 <span className="px-3 text-xs font-medium text-muted-foreground">অথবা</span>
                 <div className="flex-1 border-t border-border" />
               </div>
-              <a
-                href="/member-login"
+              <button
+                type="button"
+                onClick={() => setPortal("member")}
                 className="group flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background text-sm font-medium text-foreground shadow-xs transition hover:border-red-500/40 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30 dark:hover:text-red-300"
               >
                 <User className="h-4 w-4 text-muted-foreground transition group-hover:text-red-600" />
                 সদস্য হিসেবে লগইন করুন
                 <ArrowRight className="h-4 w-4 opacity-50 transition-transform group-hover:translate-x-0.5" />
-              </a>
+              </button>
             </div>
           </div>
+          )}
 
           <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-muted-foreground lg:hidden">
             <ShieldCheck className="h-3.5 w-3.5" /> নিরাপদ এনক্রিপ্টেড লগইন · © {new Date().getFullYear()} Kuakata Multimedia

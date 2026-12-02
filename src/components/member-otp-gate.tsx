@@ -12,10 +12,13 @@ export function MemberOtpGate({
   memberId,
   error,
   onLogin,
+  embedded = false,
 }: {
   memberId?: string;
   error: string | null;
   onLogin: (session: string, memberId: string) => void;
+  /** শুধু ফর্মটুকু দেখাবে — অন্য পেজের কার্ডের ভেতরে বসানোর জন্য */
+  embedded?: boolean;
 }) {
   const [mobile, setMobile] = useState("");
   const [code, setCode] = useState("");
@@ -67,32 +70,25 @@ export function MemberOtpGate({
 
   const step = sent ? 2 : 1;
 
-  return (
-    <div className="relative grid min-h-screen place-items-center overflow-hidden bg-gradient-to-br from-red-50 via-white to-rose-50 px-4 py-10 dark:from-zinc-950 dark:via-zinc-950 dark:to-red-950/40">
-      {/* background decoration */}
-      <div className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-red-300/30 blur-3xl dark:bg-red-700/20" />
-      <div className="pointer-events-none absolute -bottom-28 -right-20 h-80 w-80 rounded-full bg-rose-300/30 blur-3xl dark:bg-rose-700/20" />
-      <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:radial-gradient(circle_at_1px_1px,rgba(220,38,38,0.14)_1px,transparent_0)] [background-size:18px_18px]" />
-
-      <div className="relative w-full max-w-sm">
-        {/* Brand */}
-        <div className="mb-5 flex flex-col items-center text-center">
-          <div className="grid h-20 w-20 place-items-center rounded-3xl bg-white p-2 shadow-xl shadow-red-900/10 ring-1 ring-red-100 dark:ring-zinc-800">
-            <img src={kmLogo} alt="Kuakata Multimedia" className="h-full w-full object-contain" />
-          </div>
-          <div className="mt-3 text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">Kuakata Multimedia</div>
-          <div className="mt-0.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-red-700 dark:text-red-400">
-            Create · Produce · Inspire
-          </div>
-        </div>
-
-        <div className="overflow-hidden rounded-3xl border border-white/70 bg-white/90 shadow-[0_30px_70px_-30px_rgba(127,29,29,0.45)] backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-900/80">
-          <div className="h-1.5 bg-gradient-to-r from-red-500 via-rose-500 to-orange-400" />
-          <div className="space-y-4 p-6">
+  const body = (
+    <>
         <div className="text-center">
-          <div className="mx-auto mb-2 grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 text-white shadow-md shadow-red-500/30">
-            {step === 1 ? <Smartphone className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
-          </div>
+          {embedded ? (
+            <div className="mb-4 flex flex-col items-center">
+              <div className="grid h-16 w-16 place-items-center rounded-2xl bg-white p-1.5 shadow-lg shadow-red-900/10 ring-1 ring-red-100 dark:ring-zinc-800">
+                <img src={kmLogo} alt="Kuakata Multimedia" className="h-full w-full object-contain" />
+              </div>
+              <div className="mt-2.5 text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">Kuakata Multimedia</div>
+              <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-red-600 dark:text-red-400">
+                Create · Produce · Inspire
+              </div>
+              <div className="mt-4 h-px w-full bg-gradient-to-r from-transparent via-border to-transparent" />
+            </div>
+          ) : (
+            <div className="mx-auto mb-2 grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 text-white shadow-md shadow-red-500/30">
+              {step === 1 ? <Smartphone className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
+            </div>
+          )}
           <h1 className="text-lg font-bold text-slate-900 dark:text-white">সদস্য লগইন</h1>
           <p className="mt-1 text-xs text-muted-foreground">
             {step === 1
@@ -147,7 +143,7 @@ export function MemberOtpGate({
 
         {!sent ? (
           <Button
-            className="w-full h-12 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 font-bold text-white shadow-md shadow-red-600/30 hover:from-red-700 hover:to-rose-700"
+            className="w-full h-12 rounded-xl bg-red-600 font-bold text-white shadow-md shadow-red-600/30 hover:bg-red-700"
             disabled={mobile.length !== 11 || send.isPending || isLimitEnded}
             onClick={() => send.mutate()}
           >
@@ -175,7 +171,7 @@ export function MemberOtpGate({
             />
 
             <Button
-              className="w-full h-12 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 font-bold text-white shadow-md shadow-red-600/30 hover:from-red-700 hover:to-rose-700"
+              className="w-full h-12 rounded-xl bg-red-600 font-bold text-white shadow-md shadow-red-600/30 hover:bg-red-700"
               disabled={code.length !== 6 || verify.isPending}
               onClick={() => verify.mutate()}
             >
@@ -195,6 +191,34 @@ export function MemberOtpGate({
             </button>
           </div>
         )}
+    </>
+  );
+
+  if (embedded) return <div className="space-y-4">{body}</div>;
+
+  return (
+    <div className="relative grid min-h-screen place-items-center overflow-hidden bg-gradient-to-br from-red-50 via-white to-rose-50 px-4 py-10 dark:from-zinc-950 dark:via-zinc-950 dark:to-red-950/40">
+      {/* background decoration */}
+      <div className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-red-300/30 blur-3xl dark:bg-red-700/20" />
+      <div className="pointer-events-none absolute -bottom-28 -right-20 h-80 w-80 rounded-full bg-rose-300/30 blur-3xl dark:bg-rose-700/20" />
+      <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:radial-gradient(circle_at_1px_1px,rgba(220,38,38,0.14)_1px,transparent_0)] [background-size:18px_18px]" />
+
+      <div className="relative w-full max-w-sm">
+        {/* Brand */}
+        <div className="mb-5 flex flex-col items-center text-center">
+          <div className="grid h-20 w-20 place-items-center rounded-3xl bg-white p-2 shadow-xl shadow-red-900/10 ring-1 ring-red-100 dark:ring-zinc-800">
+            <img src={kmLogo} alt="Kuakata Multimedia" className="h-full w-full object-contain" />
+          </div>
+          <div className="mt-3 text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">Kuakata Multimedia</div>
+          <div className="mt-0.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-red-700 dark:text-red-400">
+            Create · Produce · Inspire
+          </div>
+        </div>
+
+        <div className="overflow-hidden rounded-3xl border border-white/70 bg-white/90 shadow-[0_30px_70px_-30px_rgba(127,29,29,0.45)] backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-900/80">
+          <div className="h-1.5 bg-gradient-to-r from-red-500 via-rose-500 to-orange-400" />
+          <div className="space-y-4 p-6">
+            {body}
           </div>
         </div>
 
