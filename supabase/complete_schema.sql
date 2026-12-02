@@ -1532,3 +1532,11 @@ AS $$
 $$;
 
 GRANT EXECUTE ON FUNCTION public.find_admin_by_pin(text) TO service_role;
+
+-- ------------------------------------------------------------------------------
+-- Migration: 20261202120000_member_verification.sql
+-- ------------------------------------------------------------------------------
+
+ALTER TABLE public.members
+  ADD COLUMN IF NOT EXISTS is_verified boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS verified_at timestamptz;

@@ -64,6 +64,7 @@ export type PublicProfile = {
     photo_signed_url: string | null;
     has_phone: boolean;
     phone_masked: string | null;
+    is_verified: boolean;
   };
   range: { from: string | null; to: string | null };
   balance: number;
@@ -112,6 +113,14 @@ export const getPublicProfile = createServerFn({ method: "GET" })
     if (!member) throw new Error("সদস্য পাওয়া যায়নি");
     const { assertMemberSession } = await import("./member-session.server");
     assertMemberSession(member.id, data.token);
+
+    // Separate query so the profile still loads if the verification migration hasn't run yet
+    const verifiedRes = await supabaseAdmin
+      .from("members")
+      .select("is_verified")
+      .eq("id", member.id)
+      .maybeSingle();
+    const isVerified = !verifiedRes.error && !!verifiedRes.data?.is_verified;
 
     const from: string | null = null;
     const to: string | null = null;
@@ -252,6 +261,7 @@ export const getPublicProfile = createServerFn({ method: "GET" })
         photo_signed_url: photoSignedUrl,
         has_phone: !!phone,
         phone_masked: phoneMasked,
+        is_verified: isVerified,
       },
       range: { from, to },
       balance,

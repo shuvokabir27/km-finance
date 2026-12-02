@@ -26,6 +26,7 @@ import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedSharedChannelsRouteImport } from './routes/_authenticated/shared-channels'
 import { Route as AuthenticatedShootingsRouteImport } from './routes/_authenticated/shootings'
 import { Route as AuthenticatedSmsRouteImport } from './routes/_authenticated/sms'
+import { Route as AuthenticatedVerifyRouteImport } from './routes/_authenticated/verify'
 import { Route as ApiPingRouteImport } from './routes/api/ping'
 import { Route as PMemberIdRouteImport } from './routes/p.$memberId'
 import { Route as RReportIdRouteImport } from './routes/r.$reportId'
@@ -117,6 +118,11 @@ const AuthenticatedSmsRoute = AuthenticatedSmsRouteImport.update({
   path: '/sms',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedVerifyRoute = AuthenticatedVerifyRouteImport.update({
+  id: '/verify',
+  path: '/verify',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const ApiPingRoute = ApiPingRouteImport.update({
   id: '/api/ping',
   path: '/api/ping',
@@ -155,6 +161,7 @@ export interface FileRoutesByFullPath {
   '/shared-channels': typeof AuthenticatedSharedChannelsRoute
   '/shootings': typeof AuthenticatedShootingsRoute
   '/sms': typeof AuthenticatedSmsRoute
+  '/verify': typeof AuthenticatedVerifyRoute
   '/api/ping': typeof ApiPingRoute
   '/p/$memberId': typeof PMemberIdRoute
   '/r/$reportId': typeof RReportIdRoute
@@ -177,6 +184,7 @@ export interface FileRoutesByTo {
   '/shared-channels': typeof AuthenticatedSharedChannelsRoute
   '/shootings': typeof AuthenticatedShootingsRoute
   '/sms': typeof AuthenticatedSmsRoute
+  '/verify': typeof AuthenticatedVerifyRoute
   '/api/ping': typeof ApiPingRoute
   '/p/$memberId': typeof PMemberIdRoute
   '/r/$reportId': typeof RReportIdRoute
@@ -201,6 +209,7 @@ export interface FileRoutesById {
   '/_authenticated/shared-channels': typeof AuthenticatedSharedChannelsRoute
   '/_authenticated/shootings': typeof AuthenticatedShootingsRoute
   '/_authenticated/sms': typeof AuthenticatedSmsRoute
+  '/_authenticated/verify': typeof AuthenticatedVerifyRoute
   '/api/ping': typeof ApiPingRoute
   '/p/$memberId': typeof PMemberIdRoute
   '/r/$reportId': typeof RReportIdRoute
@@ -225,6 +234,7 @@ export interface FileRouteTypes {
     | '/shared-channels'
     | '/shootings'
     | '/sms'
+    | '/verify'
     | '/api/ping'
     | '/p/$memberId'
     | '/r/$reportId'
@@ -247,6 +257,7 @@ export interface FileRouteTypes {
     | '/shared-channels'
     | '/shootings'
     | '/sms'
+    | '/verify'
     | '/api/ping'
     | '/p/$memberId'
     | '/r/$reportId'
@@ -270,6 +281,7 @@ export interface FileRouteTypes {
     | '/_authenticated/shared-channels'
     | '/_authenticated/shootings'
     | '/_authenticated/sms'
+    | '/_authenticated/verify'
     | '/api/ping'
     | '/p/$memberId'
     | '/r/$reportId'
@@ -408,6 +420,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSmsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/verify': {
+      id: '/_authenticated/verify'
+      path: '/verify'
+      fullPath: '/verify'
+      preLoaderRoute: typeof AuthenticatedVerifyRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/api/ping': {
       id: '/api/ping'
       path: '/api/ping'
@@ -453,6 +472,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSharedChannelsRoute: typeof AuthenticatedSharedChannelsRoute
   AuthenticatedShootingsRoute: typeof AuthenticatedShootingsRoute
   AuthenticatedSmsRoute: typeof AuthenticatedSmsRoute
+  AuthenticatedVerifyRoute: typeof AuthenticatedVerifyRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -469,6 +489,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSharedChannelsRoute: AuthenticatedSharedChannelsRoute,
   AuthenticatedShootingsRoute: AuthenticatedShootingsRoute,
   AuthenticatedSmsRoute: AuthenticatedSmsRoute,
+  AuthenticatedVerifyRoute: AuthenticatedVerifyRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

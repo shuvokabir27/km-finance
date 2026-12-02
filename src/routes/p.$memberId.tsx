@@ -24,6 +24,7 @@ import { calculateMemberAverageIncome } from "@/lib/member-income";
 import { ACCOUNT_KIND_LABEL, type AccountKind, BD_BANKS } from "@/lib/bd-banks";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { VerifiedBadge } from "@/components/verified-badge";
 
 const BN_MONTHS = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
 
@@ -364,7 +365,13 @@ function ProfileView({
                 />
               )}
             </div>
-            <h1 className="mt-3 text-[22px] font-bold leading-tight tracking-tight text-slate-900 dark:text-white">{member.name}</h1>
+            <h1 className="mt-3 inline-flex items-center gap-1.5 text-[22px] font-bold leading-tight tracking-tight text-slate-900 dark:text-white">
+              {member.name}
+              {member.is_verified && <VerifiedBadge className="h-6 w-6" />}
+            </h1>
+            {member.is_verified && (
+              <div className="mt-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400">ভেরিফাইড সদস্য</div>
+            )}
             {member.role && (
               <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
                 <BadgeCheck className="h-3.5 w-3.5 text-emerald-600" /> {member.role}

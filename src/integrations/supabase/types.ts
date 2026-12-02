@@ -436,6 +436,8 @@ export type Database = {
           share_from: string | null
           share_to: string | null
           share_token: string | null
+          is_verified: boolean
+          verified_at: string | null
           type: Database["public"]["Enums"]["member_type"]
         }
         Insert: {
@@ -451,6 +453,8 @@ export type Database = {
           share_from?: string | null
           share_to?: string | null
           share_token?: string | null
+          is_verified?: boolean
+          verified_at?: string | null
           type: Database["public"]["Enums"]["member_type"]
         }
         Update: {
@@ -466,6 +470,8 @@ export type Database = {
           share_from?: string | null
           share_to?: string | null
           share_token?: string | null
+          is_verified?: boolean
+          verified_at?: string | null
           type?: Database["public"]["Enums"]["member_type"]
         }
         Relationships: []
