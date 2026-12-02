@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, cloneElement } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { mintMemberSessionForAdmin } from "@/lib/admin-member-view.functions";
 import { MemberOtpGate } from "@/components/member-otp-gate";
-import { Landmark, Smartphone, User as UserIcon, Camera, ArrowLeft, Wallet, ReceiptText, CalendarDays, Gift, Clapperboard, CalendarRange, Plus, Trash2, Handshake, ChevronDown, BadgeCheck, TrendingUp, Coins, Sparkles, MapPin, UserRound, ChevronLeft, ChevronRight, ChevronsUpDown, Users, Check } from "lucide-react";
+import { Landmark, Smartphone, User as UserIcon, Camera, ArrowLeft, Wallet, ReceiptText, CalendarDays, Gift, Clapperboard, CalendarRange, Plus, Trash2, Handshake, ChevronDown, BadgeCheck, TrendingUp, Coins, Sparkles, MapPin, UserRound, ChevronLeft, ChevronRight, ChevronsUpDown, Users, Check, Sun, Sunrise, Sunset, CloudSun, Moon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import {
@@ -25,6 +25,7 @@ import { ACCOUNT_KIND_LABEL, type AccountKind, BD_BANKS } from "@/lib/bd-banks";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { VerifiedBadge } from "@/components/verified-badge";
+import kmLogo from "@/assets/km-logo.png";
 
 const BN_MONTHS = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
 
@@ -286,6 +287,12 @@ function ProfileView({
     hour >= 16 && hour < 18 ? "শুভ বিকেল" :
     hour >= 18 && hour < 20 ? "শুভ সন্ধ্যা" : "শুভ রাত্রি";
   const firstName = member.name.trim().split(/\s+/)[0] ?? member.name;
+  const dayTheme =
+    hour >= 5 && hour < 12 ? { bg: "from-amber-400 via-orange-400 to-rose-500", shadow: "shadow-orange-500/30", Icon: Sunrise } :
+    hour >= 12 && hour < 16 ? { bg: "from-sky-400 via-cyan-500 to-emerald-500", shadow: "shadow-cyan-500/30", Icon: Sun } :
+    hour >= 16 && hour < 18 ? { bg: "from-orange-400 via-pink-500 to-fuchsia-600", shadow: "shadow-pink-500/30", Icon: CloudSun } :
+    hour >= 18 && hour < 20 ? { bg: "from-fuchsia-500 via-purple-600 to-indigo-600", shadow: "shadow-purple-500/30", Icon: Sunset } :
+    { bg: "from-indigo-600 via-violet-700 to-slate-900", shadow: "shadow-indigo-500/30", Icon: Moon };
 
   const [photoUrl, setPhotoUrl] = useState<string | null>(member.photo_signed_url);
 
@@ -321,18 +328,17 @@ function ProfileView({
         {isAdminView && <AdminMemberSwitcher currentId={member.id} />}
 
         {/* ── Welcome note ── */}
-        <div className="mb-4 flex items-start gap-3 rounded-2xl border border-emerald-100 bg-white/80 p-4 shadow-sm backdrop-blur dark:border-emerald-900/60 dark:bg-zinc-900/70">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-500 text-white shadow">
-            <Sparkles className="h-5 w-5" />
+        <div className={cn("relative mb-4 flex items-center gap-3 overflow-hidden rounded-2xl bg-gradient-to-r px-4 py-3 text-white shadow-md", dayTheme.bg, dayTheme.shadow)}>
+          <div className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full bg-white/20" />
+          <div className="pointer-events-none absolute inset-0 opacity-20 [background-image:radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] [background-size:14px_14px]" />
+          <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1 shadow-md ring-2 ring-white/60">
+            <img src={kmLogo} alt="Kuakata Multimedia" className="h-full w-full object-contain" />
           </span>
-          <div className="min-w-0">
-            <div className="text-[15px] font-bold text-slate-900 dark:text-white">
-              {greeting}, {firstName}! 👋
-            </div>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-              Kuakata Multimedia পরিবারে আপনাকে স্বাগতম। এখানে আপনার হাজিরা, শুটিং আর পেমেন্টের সব হিসাব এক জায়গায় দেখতে পারবেন।
-            </p>
+          <div className="relative min-w-0 flex-1">
+            <div className="truncate text-[15px] font-extrabold leading-tight">{greeting}, {firstName}! 👋</div>
+            <div className="text-xs font-medium text-white/90">Welcome to Kuakata Multimedia</div>
           </div>
+          <dayTheme.Icon className="relative h-6 w-6 shrink-0 text-white/80" />
         </div>
 
         {/* ── Profile hero ── */}
@@ -416,17 +422,20 @@ function ProfileView({
           {/* KPI row */}
           <div className="grid grid-cols-3 divide-x divide-slate-100 px-2 py-4 dark:divide-zinc-800">
             <Kpi
+              tone="sky"
               icon={<TrendingUp className="h-4 w-4" />}
               label="গড় মাসিক আয়"
               value={taka(incomeStats.avgMonthlyIncome)}
               sub={incomeStats.activeMonthsCount > 0 ? `${toBn(incomeStats.activeMonthsCount)} মাসের গড়` : undefined}
             />
             <Kpi
+              tone="amber"
               icon={<Coins className="h-4 w-4" />}
               label={member.type === "daily" ? "দৈনিক রেট" : "মাসিক বেতন"}
               value={taka(member.rate)}
             />
             <Kpi
+              tone="violet"
               icon={<Clapperboard className="h-4 w-4" />}
               label="মোট শুটিং"
               value={toBn(String(shootings_count))}
@@ -838,10 +847,16 @@ function ChannelIncomeSection({ shootings, sharedChannels, periodLabel }: {
   );
 }
 
-function Kpi({ icon, label, value, sub }: { icon: React.ReactNode; label: string; value: string; sub?: string }) {
+const KPI_TONE = {
+  sky: "from-sky-400 to-blue-600 shadow-sky-500/30",
+  amber: "from-amber-400 to-orange-500 shadow-orange-500/30",
+  violet: "from-violet-500 to-fuchsia-600 shadow-fuchsia-500/30",
+} as const;
+
+function Kpi({ icon, label, value, sub, tone = "sky" }: { icon: React.ReactNode; label: string; value: string; sub?: string; tone?: keyof typeof KPI_TONE }) {
   return (
     <div className="flex min-w-0 flex-col items-center px-1 text-center">
-      <span className="mb-1.5 grid h-8 w-8 place-items-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+      <span className={cn("mb-1.5 grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br text-white shadow-md", KPI_TONE[tone])}>
         {icon}
       </span>
       <div className="truncate text-base font-bold tabular-nums text-slate-900 dark:text-white">{value}</div>
