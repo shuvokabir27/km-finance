@@ -1,10 +1,12 @@
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState, cloneElement } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { mintMemberSessionForAdmin } from "@/lib/admin-member-view.functions";
 import { MemberOtpGate } from "@/components/member-otp-gate";
-import { Landmark, Smartphone, User as UserIcon, Camera, ArrowLeft, Wallet, ReceiptText, CalendarDays, Gift, Clapperboard, CalendarRange, Plus, Trash2, Handshake, ChevronDown, BadgeCheck, TrendingUp, Coins, Sparkles, MapPin, UserRound } from "lucide-react";
+import { Landmark, Smartphone, User as UserIcon, Camera, ArrowLeft, Wallet, ReceiptText, CalendarDays, Gift, Clapperboard, CalendarRange, Plus, Trash2, Handshake, ChevronDown, BadgeCheck, TrendingUp, Coins, Sparkles, MapPin, UserRound, ChevronLeft, ChevronRight, ChevronsUpDown, Users, Check } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import {
   getPublicProfile,
   updatePublicProfilePhoto,
@@ -80,8 +82,28 @@ function PublicProfilePage() {
   useEffect(() => {
     let mounted = true;
 
+    // সদস্য বদলালে আগের সদস্যের সেশন দিয়ে লোড না হয়
+    setSession(null);
+    setReady(false);
+
     async function initSession() {
-      // 1. First check if a session is already saved in localStorage
+      // 1. Is the viewer a logged-in KM Finance admin? (checked even when a member session is stored)
+      let isAdmin = false;
+      try {
+        const { data: authData } = await supabase.auth.getSession();
+        if (authData.session?.user) {
+          const { data: hasRole } = await supabase.rpc("has_role", {
+            _user_id: authData.session.user.id,
+            _role: "admin",
+          });
+          isAdmin = !!hasRole;
+        }
+      } catch (err) {
+        console.warn("Admin role check:", err);
+      }
+      if (mounted) setIsAdminUser(isAdmin);
+
+      // 2. Reuse a member session already saved in localStorage
       const stored = localStorage.getItem(storageKey);
       if (stored) {
         if (mounted) {
@@ -91,23 +113,15 @@ function PublicProfilePage() {
         return;
       }
 
-      // 2. If no member session, check if the user is currently logged in as an Admin in KM Finance
+      // 3. No member session — admins get one minted automatically
       try {
-        const { data: authData } = await supabase.auth.getSession();
-        if (authData.session?.user) {
-          const { data: hasRole } = await supabase.rpc("has_role", {
-            _user_id: authData.session.user.id,
-            _role: "admin",
-          });
-          if (hasRole) {
-            if (mounted) setIsAdminUser(true);
-            const res = await mintMemberSessionForAdmin({ data: { memberId } });
-            if (res?.session && mounted) {
-              localStorage.setItem(storageKey, res.session);
-              setSession(res.session);
-              setReady(true);
-              return;
-            }
+        if (isAdmin) {
+          const res = await mintMemberSessionForAdmin({ data: { memberId } });
+          if (res?.session && mounted) {
+            localStorage.setItem(storageKey, res.session);
+            setSession(res.session);
+            setReady(true);
+            return;
           }
         }
       } catch (err) {
@@ -191,6 +205,7 @@ function PublicProfilePage() {
 
   return (
     <ProfileView
+      key={memberId}
       data={q.data!}
       token={session}
       refetch={() => q.refetch()}
@@ -301,6 +316,8 @@ function ProfileView({
             </button>
           )}
         </div>
+
+        {isAdminView && <AdminMemberSwitcher currentId={member.id} />}
 
         {/* ── Welcome note ── */}
         <div className="mb-4 flex items-start gap-3 rounded-2xl border border-emerald-100 bg-white/80 p-4 shadow-sm backdrop-blur dark:border-emerald-900/60 dark:bg-zinc-900/70">
@@ -484,19 +501,14 @@ function ProfileView({
           />
         )}
 
-        {showAtt && member.type === "daily" && channel_accounts.map((channel) => (
-          <Section
-            key={channel.id}
-            icon={<Handshake className="h-4 w-4" />}
-            title={`${channel.name} — হিসাব (${toBn(String(channel.shootings.length))}টি হাজিরা)`}
-          >
-            <div className="grid grid-cols-3 gap-2">
-              <Stat label="হাজিরা আয়" value={taka(channel.earned)} />
-              <Stat label="পেয়েছেন" value={taka(channel.paid)} />
-              <Stat label="পাওনা" value={taka(channel.balance)} accent={channel.balance > 0 ? "text-success" : ""} />
-            </div>
-          </Section>
-        ))}
+        {/* চ্যানেল অনুযায়ী আয় — শুধু অ্যাডমিন দেখবে, সদস্য নয় */}
+        {isAdminView && showAtt && member.type === "daily" && (
+          <ChannelIncomeSection
+            shootings={shootings}
+            sharedChannels={channel_accounts}
+            periodLabel={monthLabel}
+          />
+        )}
 
         {view === "all" && <Section
           icon={<Wallet className="h-4 w-4" />}
@@ -596,6 +608,88 @@ function Stat({ label, value, accent = "", sub }: { label: string; value: string
   );
 }
 
+// অ্যাডমিন ভিউ থেকে অন্য সদস্যের ড্যাশবোর্ডে যাওয়ার জন্য
+function AdminMemberSwitcher({ currentId }: { currentId: string }) {
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const { data: members = [], isLoading } = useQuery({
+    queryKey: ["admin-member-switcher"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("members").select("id, name, role, type").order("name");
+      if (error) throw error;
+      return data ?? [];
+    },
+    staleTime: 1000 * 60,
+  });
+  const idx = members.findIndex((m) => m.id === currentId);
+  const go = (id: string) => {
+    setOpen(false);
+    if (id !== currentId) navigate({ to: "/p/$memberId", params: { memberId: id }, search: { t: "" } });
+  };
+  const prev = idx > 0 ? members[idx - 1] : null;
+  const next = idx >= 0 && idx < members.length - 1 ? members[idx + 1] : null;
+
+  return (
+    <div className="mb-4 flex items-center gap-2 rounded-2xl border border-rose-100 bg-white/85 p-2 shadow-sm backdrop-blur dark:border-rose-900/40 dark:bg-zinc-900/70">
+      <button
+        type="button"
+        disabled={!prev}
+        onClick={() => prev && go(prev.id)}
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-600 transition hover:bg-muted disabled:opacity-30 dark:text-zinc-300"
+        aria-label="আগের সদস্য"
+      >
+        <ChevronLeft className="h-4 w-4" />
+      </button>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl border bg-card px-3 text-left text-xs font-semibold transition hover:bg-muted/60"
+          >
+            <Users className="h-3.5 w-3.5 shrink-0 text-rose-600" />
+            <span className="min-w-0 flex-1 truncate">
+              {isLoading ? "সদস্য লোড হচ্ছে…" : `সদস্য বদলান${idx >= 0 ? ` (${toBn(String(idx + 1))}/${toBn(String(members.length))})` : ""}`}
+            </span>
+            <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[260px] p-0" align="center">
+          <Command>
+            <CommandInput placeholder="নাম বা পদবি দিয়ে খুঁজুন…" />
+            <CommandList className="max-h-72">
+              <CommandEmpty>কোনো সদস্য পাওয়া যায়নি</CommandEmpty>
+              <CommandGroup>
+                {members.map((m) => (
+                  <CommandItem key={m.id} value={`${m.name} ${m.role ?? ""} ${m.id}`} onSelect={() => go(m.id)} className="gap-2">
+                    <Check className={cn("h-3.5 w-3.5 shrink-0", m.id === currentId ? "opacity-100 text-emerald-600" : "opacity-0")} />
+                    <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                    {m.role && <span className="shrink-0 text-[10px] text-muted-foreground">{m.role}</span>}
+                    <span className={cn(
+                      "shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold",
+                      m.type === "daily" ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800",
+                    )}>
+                      {m.type === "daily" ? "দৈনিক" : "মাসিক"}
+                    </span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+      <button
+        type="button"
+        disabled={!next}
+        onClick={() => next && go(next.id)}
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-600 transition hover:bg-muted disabled:opacity-30 dark:text-zinc-300"
+        aria-label="পরের সদস্য"
+      >
+        <ChevronRight className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
 const BN_MONTHS_SHORT = ["জানু", "ফেব্রু", "মার্চ", "এপ্রি", "মে", "জুন", "জুলা", "আগ", "সেপ্টে", "অক্টো", "নভে", "ডিসে"];
 
 function ShootingsSection({ shootings, periodLabel, showEarned }: { shootings: PublicProfile["shootings"]; periodLabel: string; showEarned: boolean }) {
@@ -670,6 +764,72 @@ function ShootingsSection({ shootings, periodLabel, showEarned }: { shootings: P
           )}
         </div>
       )}
+    </Section>
+  );
+}
+
+// চ্যানেল অনুযায়ী আয় — শেয়ার চ্যানেল ও অন্য চ্যানেল; যে চ্যানেলে আয় নেই সেটা দেখানো হয় না
+function ChannelIncomeSection({ shootings, sharedChannels, periodLabel }: {
+  shootings: PublicProfile["shootings"];
+  sharedChannels: PublicProfile["channel_accounts"];
+  periodLabel: string;
+}) {
+  const shared = new Map(sharedChannels.map((c) => [c.name, c]));
+  const groups = new Map<string, { name: string; earned: number; count: number }>();
+  for (const s of shootings) {
+    const name = s.channel?.trim();
+    if (!name) continue;
+    const g = groups.get(name) ?? { name, earned: 0, count: 0 };
+    g.earned += s.earned;
+    g.count += 1;
+    groups.set(name, g);
+  }
+  const rows = [...groups.values()].filter((g) => g.earned > 0).sort((a, b) => b.earned - a.earned);
+  if (rows.length === 0) return null;
+  const total = rows.reduce((a, r) => a + r.earned, 0);
+
+  return (
+    <Section icon={<Handshake className="h-4 w-4" />} title="চ্যানেল অনুযায়ী আয়">
+      <div className="overflow-hidden rounded-2xl border border-slate-200/70 bg-card dark:border-zinc-800">
+        <div className="flex items-center justify-between border-b bg-muted/40 px-4 py-2 text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <span>{periodLabel}</span>
+          <span>মোট {taka(total)}</span>
+        </div>
+        <ul className="divide-y">
+          {rows.map((r) => {
+            const sc = shared.get(r.name);
+            const pct = total > 0 ? Math.round((r.earned / total) * 100) : 0;
+            return (
+              <li key={r.name} className="px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">{r.name}</span>
+                      <span className={cn(
+                        "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                        sc ? "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200" : "bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300",
+                      )}>
+                        {sc ? "শেয়ার চ্যানেল" : "অন্য চ্যানেল"}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-muted-foreground">
+                      {toBn(String(r.count))}টি হাজিরা
+                      {sc && <> • পেয়েছেন {taka(sc.paid)} • পাওনা <b className={sc.balance > 0 ? "text-emerald-700 dark:text-emerald-300" : ""}>{taka(sc.balance)}</b></>}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{taka(r.earned)}</div>
+                    <div className="text-[10px] text-muted-foreground">{toBn(String(pct))}%</div>
+                  </div>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div className={cn("h-full rounded-full", sc ? "bg-amber-500" : "bg-emerald-600")} style={{ width: `${pct}%` }} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </Section>
   );
 }
