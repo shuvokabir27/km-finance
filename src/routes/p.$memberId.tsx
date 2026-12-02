@@ -220,14 +220,19 @@ function ProfileView({
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
   const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const [preset, setPreset] = useState<"this" | "last" | "custom" | "all">("this");
+  const [preset, setPreset] = useState<"28d" | "this" | "last" | "custom" | "all">("28d");
   const [cFrom, setCFrom] = useState(iso(new Date(now.getFullYear(), now.getMonth(), 1)));
   const [cTo, setCTo] = useState(iso(now));
   const [view, setView] = useState<"all" | "attendance" | "payments">("all");
   const showAtt = view !== "payments";
   const showPay = view !== "attendance";
   let fFrom = "", fTo = "", periodLabel = "সব সময়";
-  if (preset === "this") {
+  if (preset === "28d") {
+    // আজ সহ শেষ ২৮ দিন
+    fFrom = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 27));
+    fTo = iso(now);
+    periodLabel = "শেষ ২৮ দিন";
+  } else if (preset === "this") {
     fFrom = iso(new Date(now.getFullYear(), now.getMonth(), 1));
     fTo = iso(new Date(now.getFullYear(), now.getMonth() + 1, 0));
     periodLabel = `${BN_MONTHS[now.getMonth()]} ${toBn(String(now.getFullYear()))}`;
@@ -410,9 +415,9 @@ function ProfileView({
 
         {/* ── Filters ── */}
         <div className="sticky top-2 z-10 mt-4 rounded-2xl border border-slate-200/70 bg-card/95 p-2 shadow-sm backdrop-blur dark:border-zinc-800">
-          <div className="flex items-center gap-2">
+          <div className="space-y-2">
             <Select value={view} onValueChange={(v) => setView(v as typeof view)}>
-              <SelectTrigger className="h-9 w-[132px] shrink-0 rounded-xl text-xs font-semibold">
+              <SelectTrigger className="h-9 w-full rounded-xl text-xs font-semibold">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -421,8 +426,8 @@ function ProfileView({
                 <SelectItem value="payments">শুধু পেমেন্ট</SelectItem>
               </SelectContent>
             </Select>
-            <div className="grid flex-1 grid-cols-4 gap-0.5 rounded-xl bg-muted p-0.5">
-              {([["this", "এই মাস"], ["last", "গত মাস"], ["custom", "কাস্টম"], ["all", "সব"]] as const).map(([k, l]) => (
+            <div className="grid grid-cols-5 gap-0.5 rounded-xl bg-muted p-0.5">
+              {([["28d", "২৮ দিন"], ["this", "এই মাস"], ["last", "গত মাস"], ["custom", "কাস্টম"], ["all", "সব"]] as const).map(([k, l]) => (
                 <button
                   key={k}
                   onClick={() => setPreset(k)}
