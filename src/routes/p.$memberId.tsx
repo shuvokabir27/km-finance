@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, cloneElement } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { mintMemberSessionForAdmin } from "@/lib/admin-member-view.functions";
 import { MemberOtpGate } from "@/components/member-otp-gate";
-import { Landmark, Smartphone, User as UserIcon, Camera, ArrowLeft, Wallet, ReceiptText, CalendarDays, Gift, Clapperboard, CalendarRange, Plus, Trash2, Handshake, ChevronDown } from "lucide-react";
+import { Landmark, Smartphone, User as UserIcon, Camera, ArrowLeft, Wallet, ReceiptText, CalendarDays, Gift, Clapperboard, CalendarRange, Plus, Trash2, Handshake, ChevronDown, BadgeCheck, TrendingUp, Coins, Sparkles, MapPin, UserRound } from "lucide-react";
 import {
   getPublicProfile,
   updatePublicProfilePhoto,
@@ -258,7 +258,13 @@ function ProfileView({
   const allPayments = [...payments].sort((a, b) => b.paid_at.localeCompare(a.paid_at));
   const channelNameOf = (id: string | null) => (id ? channel_accounts.find((c) => c.id === id)?.name ?? "শেয়ার চ্যানেল" : null);
   const byDateDesc = <T extends { shoot_date: string }>(arr: T[]) => [...arr].sort((a, b) => b.shoot_date.localeCompare(a.shoot_date));
-  const generalShootings = byDateDesc(shootings.filter((s) => !channel_accounts.some((c) => c.name === s.channel)));
+  const hour = now.getHours();
+  const greeting =
+    hour >= 5 && hour < 12 ? "শুভ সকাল" :
+    hour >= 12 && hour < 16 ? "শুভ দুপুর" :
+    hour >= 16 && hour < 18 ? "শুভ বিকেল" :
+    hour >= 18 && hour < 20 ? "শুভ সন্ধ্যা" : "শুভ রাত্রি";
+  const firstName = member.name.trim().split(/\s+/)[0] ?? member.name;
 
   const [photoUrl, setPhotoUrl] = useState<string | null>(member.photo_signed_url);
 
@@ -291,14 +297,40 @@ function ProfileView({
           )}
         </div>
 
-        <div className="rounded-3xl border border-white/60 bg-white/80 p-5 shadow-[0_20px_50px_-20px_rgba(5,150,105,0.35)] backdrop-blur-xl dark:bg-zinc-900/70">
-          <div className="flex flex-col items-center text-center">
+        {/* ── Welcome note ── */}
+        <div className="mb-4 flex items-start gap-3 rounded-2xl border border-emerald-100 bg-white/80 p-4 shadow-sm backdrop-blur dark:border-emerald-900/60 dark:bg-zinc-900/70">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-500 text-white shadow">
+            <Sparkles className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <div className="text-[15px] font-bold text-slate-900 dark:text-white">
+              {greeting}, {firstName}! 👋
+            </div>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+              Kuakata Multimedia পরিবারে আপনাকে স্বাগতম। এখানে আপনার হাজিরা, শুটিং আর পেমেন্টের সব হিসাব এক জায়গায় দেখতে পারবেন।
+            </p>
+          </div>
+        </div>
+
+        {/* ── Profile hero ── */}
+        <div className="overflow-hidden rounded-3xl border border-slate-200/70 bg-card shadow-[0_24px_60px_-28px_rgba(6,78,59,0.45)] dark:border-zinc-800">
+          <div className="relative h-24 bg-gradient-to-br from-emerald-700 via-emerald-600 to-teal-500">
+            <div className="absolute inset-0 opacity-25 [background-image:radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] [background-size:14px_14px]" />
+            <span className={cn(
+              "absolute right-3 top-3 rounded-full px-2.5 py-0.5 text-[10px] font-semibold backdrop-blur",
+              member.type === "daily" ? "bg-amber-300/90 text-amber-950" : "bg-white/90 text-emerald-800",
+            )}>
+              {member.type === "daily" ? "দৈনিক সদস্য" : "মাসিক সদস্য"}
+            </span>
+          </div>
+
+          <div className="-mt-12 flex flex-col items-center px-5 text-center">
             <div className="relative">
-              <div className="grid h-24 w-24 place-items-center overflow-hidden rounded-full bg-accent text-accent-foreground ring-4 ring-white/70 shadow-lg dark:ring-zinc-800/70">
+              <div className="grid h-24 w-24 place-items-center overflow-hidden rounded-full bg-emerald-50 ring-4 ring-card shadow-xl">
                 {photoUrl ? (
                   <img src={photoUrl} alt={member.name} className="h-full w-full object-cover" />
                 ) : (
-                  <UserIcon className="h-10 w-10 text-muted-foreground" />
+                  <UserIcon className="h-10 w-10 text-emerald-700/60" />
                 )}
               </div>
               {member.has_phone && (
@@ -308,76 +340,101 @@ function ProfileView({
                   phoneMasked={member.phone_masked}
                   onUpdated={(url) => setPhotoUrl(url)}
                 />
-
               )}
             </div>
-            <h1 className="mt-3 text-xl font-bold">{member.name}</h1>
-            <div className="mt-1 flex items-center justify-center gap-2 text-xs">
-              {member.role && <span className="text-muted-foreground">{member.role}</span>}
-              <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${member.type === "daily" ? "bg-warning/15 text-warning-foreground" : "bg-primary/10 text-primary"}`}>
-                {member.type === "daily" ? "দৈনিক" : "মাসিক"}
-              </span>
+            <h1 className="mt-3 text-[22px] font-bold leading-tight tracking-tight text-slate-900 dark:text-white">{member.name}</h1>
+            {member.role && (
+              <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
+                <BadgeCheck className="h-3.5 w-3.5 text-emerald-600" /> {member.role}
+              </div>
+            )}
+            {(range.from || range.to) && (
+              <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <CalendarRange className="h-3.5 w-3.5" />
+                {range.from ? bnDate(range.from) : "শুরু"} — {range.to ? bnDate(range.to) : "এখন"}
+              </div>
+            )}
+          </div>
+
+          {/* Balance highlight */}
+          <div className="px-4 pt-5">
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 p-4 ring-1 ring-emerald-100 dark:from-emerald-950/50 dark:to-teal-950/30 dark:ring-emerald-900/60">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-medium uppercase tracking-wide text-emerald-800/70 dark:text-emerald-200/70">মোট পাওনা ব্যালেন্স</div>
+                  <div className={cn("mt-0.5 text-3xl font-extrabold tabular-nums tracking-tight", balance > 0 ? "text-emerald-700 dark:text-emerald-300" : "text-slate-800 dark:text-white")}>
+                    {taka(balance)}
+                  </div>
+                </div>
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white text-emerald-700 shadow-sm dark:bg-emerald-900/60 dark:text-emerald-200">
+                  <Wallet className="h-6 w-6" />
+                </span>
+              </div>
+              {channel_accounts.length > 0 && (
+                <div className="mt-3 space-y-1.5 border-t border-emerald-200/70 pt-3 text-xs dark:border-emerald-900">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-emerald-900/70 dark:text-emerald-100/70">সাধারণ হিসাব</span>
+                    <b className="tabular-nums">{taka(general_balance)}</b>
+                  </div>
+                  {channel_accounts.map((channel) => (
+                    <div key={channel.id} className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 truncate text-emerald-900/70 dark:text-emerald-100/70">{channel.name}</span>
+                      <b className={cn("tabular-nums", channel.balance > 0 && "text-emerald-700 dark:text-emerald-300")}>{taka(channel.balance)}</b>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          {(range.from || range.to) && (
-            <div className="mt-3 flex items-center justify-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-              <CalendarRange className="h-3.5 w-3.5" />
-              {range.from ? bnDate(range.from) : "শুরু"} — {range.to ? bnDate(range.to) : "এখন"}
-            </div>
-          )}
-
-          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Stat label="মোট ব্যালেন্স" value={taka(balance)} accent={balance > 0 ? "text-success" : ""} />
-            <Stat
+          {/* KPI row */}
+          <div className="grid grid-cols-3 divide-x divide-slate-100 px-2 py-4 dark:divide-zinc-800">
+            <Kpi
+              icon={<TrendingUp className="h-4 w-4" />}
               label="গড় মাসিক আয়"
               value={taka(incomeStats.avgMonthlyIncome)}
-              accent="text-primary font-bold"
               sub={incomeStats.activeMonthsCount > 0 ? `${toBn(incomeStats.activeMonthsCount)} মাসের গড়` : undefined}
             />
-            <Stat label={member.type === "daily" ? "দৈনিক রেট" : "মাসিক"} value={taka(member.rate)} />
-            <Stat label="শুটিং" value={toBn(String(shootings_count))} />
+            <Kpi
+              icon={<Coins className="h-4 w-4" />}
+              label={member.type === "daily" ? "দৈনিক রেট" : "মাসিক বেতন"}
+              value={taka(member.rate)}
+            />
+            <Kpi
+              icon={<Clapperboard className="h-4 w-4" />}
+              label="মোট শুটিং"
+              value={toBn(String(shootings_count))}
+            />
           </div>
-
-          {channel_accounts.length > 0 && (
-            <div className="mt-3 space-y-1 rounded-2xl border bg-muted/30 px-3 py-2 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">সাধারণ হিসাব</span>
-                <b>{taka(general_balance)}</b>
-              </div>
-              {channel_accounts.map((channel) => (
-                <div key={channel.id} className="flex items-center justify-between gap-2">
-                  <span className="min-w-0 truncate text-muted-foreground">{channel.name}</span>
-                  <b className={channel.balance > 0 ? "text-success" : ""}>{taka(channel.balance)}</b>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
 
-        <div className="mt-4 rounded-2xl border bg-card p-2">
-          <div className="mb-2">
+        {/* ── Filters ── */}
+        <div className="sticky top-2 z-10 mt-4 rounded-2xl border border-slate-200/70 bg-card/95 p-2 shadow-sm backdrop-blur dark:border-zinc-800">
+          <div className="flex items-center gap-2">
             <Select value={view} onValueChange={(v) => setView(v as typeof view)}>
-              <SelectTrigger className="h-9 rounded-xl text-sm font-medium">
+              <SelectTrigger className="h-9 w-[132px] shrink-0 rounded-xl text-xs font-semibold">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">📋 সব হিসাব</SelectItem>
-                <SelectItem value="attendance">🎬 শুধু হাজিরা</SelectItem>
-                <SelectItem value="payments">💰 শুধু পেমেন্ট</SelectItem>
+                <SelectItem value="all">সব হিসাব</SelectItem>
+                <SelectItem value="attendance">শুধু হাজিরা</SelectItem>
+                <SelectItem value="payments">শুধু পেমেন্ট</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-          <div className="grid grid-cols-4 gap-1">
-            {([["this", "এই মাস"], ["last", "গত মাস"], ["custom", "কাস্টম"], ["all", "সব"]] as const).map(([k, l]) => (
-              <button
-                key={k}
-                onClick={() => setPreset(k)}
-                className={`rounded-xl px-2 py-1.5 text-xs font-medium transition ${preset === k ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:bg-muted"}`}
-              >
-                {l}
-              </button>
-            ))}
+            <div className="grid flex-1 grid-cols-4 gap-0.5 rounded-xl bg-muted p-0.5">
+              {([["this", "এই মাস"], ["last", "গত মাস"], ["custom", "কাস্টম"], ["all", "সব"]] as const).map(([k, l]) => (
+                <button
+                  key={k}
+                  onClick={() => setPreset(k)}
+                  className={cn(
+                    "rounded-[10px] px-1 py-1.5 text-[11px] font-semibold transition",
+                    preset === k ? "bg-emerald-600 text-white shadow-sm" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
           </div>
           {preset === "custom" && (
             <div className="mt-2 grid grid-cols-2 gap-2">
@@ -387,87 +444,52 @@ function ProfileView({
           )}
         </div>
 
+        {/* ── Summary ── */}
         <Section icon={<CalendarRange className="h-4 w-4" />} title={`হিসাব — ${monthLabel}`}>
-          <div className="grid grid-cols-2 gap-2">
-            <Stat
-              label="মোট হাজিরা (সব সময়)"
-              value={toBn(String(data.shootings.length))}
-              sub={member.type === "daily" ? `আয় ${taka(totalEarned)}` : undefined}
+          <div className="overflow-hidden rounded-2xl border border-slate-200/70 bg-card dark:border-zinc-800">
+            <div className={cn("grid items-center gap-x-4 border-b bg-muted/40 px-4 py-2 text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground", preset === "all" ? "grid-cols-[1fr_auto]" : "grid-cols-[1fr_auto_auto]")}>
+              <span />
+              {preset !== "all" && <span className="w-20 text-right">এই সময়ে</span>}
+              <span className="w-20 text-right">সব সময়</span>
+            </div>
+            <SummaryRow
+              single={preset === "all"}
+              label="হাজিরা"
+              period={toBn(String(monthShootings.length))}
+              total={toBn(String(data.shootings.length))}
             />
-            <Stat
-              label="গড় মাসিক আয়"
-              value={taka(incomeStats.avgMonthlyIncome)}
-              accent="text-primary font-bold"
-              sub={incomeStats.activeMonthsCount > 0 ? `${toBn(incomeStats.activeMonthsCount)} মাসের গড়` : undefined}
+            {member.type === "daily" && (
+              <SummaryRow single={preset === "all"} label="হাজিরা আয়" period={taka(monthEarned)} total={taka(totalEarned)} />
+            )}
+            <SummaryRow
+              single={preset === "all"}
+              label="পেমেন্ট সংখ্যা"
+              period={`${toBn(String(monthPayments.length))}টি`}
+              total={`${toBn(String(data.payments.length))}টি`}
             />
-            <Stat
-              label="এই সময়ের হাজিরা"
-              value={toBn(String(monthShootings.length))}
-              sub={member.type === "daily" ? `আয় ${taka(monthEarned)}` : undefined}
-            />
-            <Stat
-              label="মোট পেমেন্ট (সব সময়)"
-              value={taka(totalPaid)}
-              sub={`${toBn(String(data.payments.length))}টি পেমেন্ট`}
-            />
-            <Stat
-              label="এই সময়ের পেমেন্ট"
-              value={taka(monthPaid)}
-              sub={`${toBn(String(monthPayments.length))}টি পেমেন্ট`}
-            />
+            <SummaryRow single={preset === "all"} label="মোট পেমেন্ট" period={taka(monthPaid)} total={taka(totalPaid)} strong />
           </div>
         </Section>
 
-        {showAtt && member.type === "daily" && (
-          <Section icon={<Clapperboard className="h-4 w-4" />} title={`সাধারণ হাজিরা (${toBn(String(generalShootings.length))})`}>
-            <CollapsibleList
-              items={generalShootings}
-              itemKey={(s) => s.id}
-              empty="এই সময়ে কোনো শুটিংয়ে উপস্থিত ছিল না"
-              renderItem={(s) => (
-                <li className="flex items-start justify-between gap-2 px-3 py-2 text-sm">
-                  <div className="min-w-0">
-                    <div className="truncate font-medium">{s.name}</div>
-                    <div className="text-[11px] text-muted-foreground">
-                      {bnDate(s.shoot_date)}
-                      {s.director ? ` • ${s.director}` : ""}
-                      {s.channel ? ` • ${s.channel}` : ""}
-                    </div>
-                  </div>
-                  <span className="shrink-0 font-semibold">{taka(s.earned)}</span>
-                </li>
-              )}
-            />
-          </Section>
+        {showAtt && (
+          <ShootingsSection
+            shootings={byDateDesc(shootings)}
+            periodLabel={monthLabel}
+            showEarned={member.type === "daily"}
+          />
         )}
 
         {showAtt && member.type === "daily" && channel_accounts.map((channel) => (
           <Section
             key={channel.id}
             icon={<Handshake className="h-4 w-4" />}
-            title={`${channel.name} — হাজিরা (${toBn(String(channel.shootings.length))})`}
+            title={`${channel.name} — হিসাব (${toBn(String(channel.shootings.length))}টি হাজিরা)`}
           >
-            <div className="mb-2 grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <Stat label="হাজিরা আয়" value={taka(channel.earned)} />
               <Stat label="পেয়েছেন" value={taka(channel.paid)} />
               <Stat label="পাওনা" value={taka(channel.balance)} accent={channel.balance > 0 ? "text-success" : ""} />
             </div>
-            <CollapsibleList
-              items={byDateDesc(channel.shootings)}
-              itemKey={(s) => s.id}
-              empty="এই চ্যানেলে কোনো হাজিরা নেই"
-              renderItem={(s) => (
-                <li className="flex items-start justify-between gap-2 px-3 py-2 text-sm">
-                  <div className="min-w-0">
-                    <div className="truncate font-medium">{s.name}</div>
-                    <div className="text-[11px] text-muted-foreground">
-                      {bnDate(s.shoot_date)}{s.director ? ` • ${s.director}` : ""} • {channel.name}
-                    </div>
-                  </div>
-                  <span className="shrink-0 font-semibold">{taka(s.earned)}</span>
-                </li>
-              )}
-            />
           </Section>
         ))}
 
@@ -569,12 +591,115 @@ function Stat({ label, value, accent = "", sub }: { label: string; value: string
   );
 }
 
+const BN_MONTHS_SHORT = ["জানু", "ফেব্রু", "মার্চ", "এপ্রি", "মে", "জুন", "জুলা", "আগ", "সেপ্টে", "অক্টো", "নভে", "ডিসে"];
+
+function ShootingsSection({ shootings, periodLabel, showEarned }: { shootings: PublicProfile["shootings"]; periodLabel: string; showEarned: boolean }) {
+  const [open, setOpen] = useState(false);
+  const limit = 4;
+  const visible = open ? shootings : shootings.slice(0, limit);
+  const totalEarned = shootings.reduce((a, s) => a + s.earned, 0);
+
+  return (
+    <Section icon={<Clapperboard className="h-4 w-4" />} title={`আমার শুটিং (${toBn(String(shootings.length))})`}>
+      {shootings.length === 0 ? (
+        <Empty>{periodLabel} — এই সময়ে কোনো শুটিংয়ে হাজিরা নেই</Empty>
+      ) : (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between rounded-2xl bg-gradient-to-r from-emerald-700 to-teal-600 px-4 py-3 text-white shadow-sm">
+            <div>
+              <div className="text-[10.5px] font-medium uppercase tracking-wide text-white/75">{periodLabel}</div>
+              <div className="text-sm font-semibold">{toBn(String(shootings.length))}টি শুটিংয়ে উপস্থিত</div>
+            </div>
+            {showEarned && (
+              <div className="text-right">
+                <div className="text-[10.5px] text-white/75">মোট আয়</div>
+                <div className="text-lg font-extrabold tabular-nums">{taka(totalEarned)}</div>
+              </div>
+            )}
+          </div>
+
+          <ul className="space-y-2">
+            {visible.map((s) => {
+              const d = new Date(s.shoot_date);
+              const valid = !Number.isNaN(d.getTime());
+              return (
+                <li key={s.id} className="flex items-stretch gap-3 rounded-2xl border border-slate-200/70 bg-card p-2.5 shadow-2xs dark:border-zinc-800">
+                  <div className="flex w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-emerald-50 py-1.5 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
+                    <span className="text-lg font-extrabold leading-none">{valid ? toBn(String(d.getDate())) : "—"}</span>
+                    <span className="mt-0.5 text-[10px] font-semibold">{valid ? BN_MONTHS_SHORT[d.getMonth()] : ""}</span>
+                  </div>
+                  <div className="min-w-0 flex-1 py-0.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="truncate text-sm font-semibold text-slate-900 dark:text-white">{s.name || "শুটিং"}</div>
+                      {showEarned && <span className="shrink-0 text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{taka(s.earned)}</span>}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
+                      {s.director && (
+                        <span className="inline-flex items-center gap-1"><UserRound className="h-3 w-3" />{s.director}</span>
+                      )}
+                      {s.location && (
+                        <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{s.location}</span>
+                      )}
+                      {s.channel && (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">{s.channel}</span>
+                      )}
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        <BadgeCheck className="h-3 w-3" /> উপস্থিত
+                      </span>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          {shootings.length > limit && (
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              className="flex w-full items-center justify-center gap-1.5 rounded-2xl border bg-primary/5 px-3 py-2 text-xs font-semibold text-primary transition hover:bg-primary/10"
+            >
+              <ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-300", open && "rotate-180")} />
+              {open ? "কম দেখুন" : `সব শুটিং দেখুন (আরও ${toBn(String(shootings.length - limit))}টি)`}
+            </button>
+          )}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+function Kpi({ icon, label, value, sub }: { icon: React.ReactNode; label: string; value: string; sub?: string }) {
+  return (
+    <div className="flex min-w-0 flex-col items-center px-1 text-center">
+      <span className="mb-1.5 grid h-8 w-8 place-items-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+        {icon}
+      </span>
+      <div className="truncate text-base font-bold tabular-nums text-slate-900 dark:text-white">{value}</div>
+      <div className="text-[10.5px] font-medium text-muted-foreground">{label}</div>
+      {sub && <div className="text-[9.5px] text-muted-foreground/80">{sub}</div>}
+    </div>
+  );
+}
+
+function SummaryRow({ label, period, total, strong, single }: { label: string; period: string; total: string; strong?: boolean; single?: boolean }) {
+  const main = cn("w-20 text-right tabular-nums", strong ? "font-bold text-emerald-700 dark:text-emerald-300" : "font-semibold");
+  return (
+    <div className={cn("grid items-center gap-x-4 border-b px-4 py-2.5 text-sm last:border-b-0", single ? "grid-cols-[1fr_auto]" : "grid-cols-[1fr_auto_auto]", strong && "bg-emerald-50/50 dark:bg-emerald-950/20")}>
+      <span className="text-muted-foreground">{label}</span>
+      {!single && <span className={main}>{period}</span>}
+      <span className={single ? main : "w-20 text-right tabular-nums text-muted-foreground"}>{total}</span>
+    </div>
+  );
+}
+
 function Section({ icon, title, children, action }: { icon: React.ReactNode; title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <section className="mt-5">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-sm font-semibold text-emerald-800/80 dark:text-emerald-200/80">
-          {icon}{title}
+    <section className="mt-6">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-zinc-100">
+          <span className="grid h-7 w-7 place-items-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">{icon}</span>
+          {title}
         </div>
         {action}
       </div>
