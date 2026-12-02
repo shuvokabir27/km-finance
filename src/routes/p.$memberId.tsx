@@ -369,9 +369,6 @@ function ProfileView({
               {member.name}
               {member.is_verified && <VerifiedBadge className="h-6 w-6" />}
             </h1>
-            {member.is_verified && (
-              <div className="mt-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400">ভেরিফাইড সদস্য</div>
-            )}
             {member.role && (
               <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
                 <BadgeCheck className="h-3.5 w-3.5 text-emerald-600" /> {member.role}
