@@ -262,6 +262,7 @@ function AccountCheckPage() {
                 memberType={stats.memberType}
                 memberRate={stats.memberRate}
                 totalPaid={stats.totalPaid}
+                totalBonus={stats.totalBonus}
               />
 
 
@@ -473,25 +474,30 @@ function ShootingDues({
   memberType,
   memberRate,
   totalPaid,
+  totalBonus,
 }: {
   items: AttItem[];
   memberType: "daily" | "monthly";
   memberRate: number;
   totalPaid: number;
+  totalBonus: number;
 }) {
   const rows = useMemo(() => {
     if (memberType !== "daily") return [];
+    // শুটিং মুছে গেলেও হাজিরার টাকা পাওনা থাকে (member_balance এটা গোনে), তাই সেটাও তালিকায় রাখি।
     const asc = [...items]
-      .filter((a) => a.shooting_id && a.present)
+      .filter((a) => a.present)
       .sort((a, b) => a.date.localeCompare(b.date));
-    let remaining = totalPaid;
-    const out = asc.map((a) => {
+    // পেমেন্ট আগে বোনাস শোধ করে, বাকিটা পুরনো শুটিং থেকে ক্রমানুসারে —
+    // এতে মোট বাকি = বর্তমান বকেয়া (আয় + বোনাস − পরিশোধ)
+    let remaining = Math.max(0, totalPaid - totalBonus);
+    const out = asc.map((a, i) => {
       const amount = Number(a.rate_override ?? memberRate ?? 0);
       const paid = Math.min(remaining, amount);
       remaining -= paid;
       return {
-        key: `${a.shooting_id}-${a.date}`,
-        name: a.shootings?.name ?? "শুটিং",
+        key: `${a.shooting_id ?? "deleted"}-${a.date}-${i}`,
+        name: a.shootings?.name ?? (a.shooting_id ? "শুটিং" : "মুছে ফেলা শুটিং"),
         date: a.date,
         channel: a.shootings?.channel ?? null,
         amount,
@@ -500,7 +506,7 @@ function ShootingDues({
       };
     });
     return out.reverse();
-  }, [items, memberType, memberRate, totalPaid]);
+  }, [items, memberType, memberRate, totalPaid, totalBonus]);
 
   if (memberType !== "daily") return null;
 
