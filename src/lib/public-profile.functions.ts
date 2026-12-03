@@ -44,6 +44,16 @@ export type PublicShooting = {
   earned: number;
 };
 
+/** যে শুটিংগুলোর পরিচালক এই সদস্য (shootings.director == সদস্যের নাম) */
+export type PublicDirectedShooting = {
+  id: string;
+  name: string;
+  shoot_date: string;
+  channel: string | null;
+  location: string | null;
+  attended: boolean;
+};
+
 export type PublicChannelAccount = {
   id: string;
   name: string;
@@ -76,6 +86,7 @@ export type PublicProfile = {
   bonuses: PublicBonus[];
   shootings: PublicShooting[];
   shootings_count: number;
+  directed_shootings: PublicDirectedShooting[];
 };
 
 export function _unusedTimingSafeEqualStr(a: string, b: string): boolean {
@@ -199,6 +210,30 @@ export const getPublicProfile = createServerFn({ method: "GET" })
       };
     }).sort((a, b) => (a.shoot_date < b.shoot_date ? 1 : -1));
 
+    // পরিচালক হিসেবে শুটিং — নাম মিলিয়ে (বড়/ছোট হাতের অক্ষর উপেক্ষা করে)
+    const attendedIds = new Set(shootings.map((s) => s.id));
+    let directedShootings: PublicDirectedShooting[] = [];
+    const directorName = String(member.name ?? "").trim();
+    if (directorName) {
+      const pattern = directorName.replace(/[\\%_]/g, (c) => "\\" + c);
+      const { data: dRows, error: dErr } = await supabaseAdmin
+        .from("shootings")
+        .select("id,name,shoot_date,channel,location")
+        .eq("owner_id", member.owner_id)
+        .ilike("director", pattern)
+        .order("shoot_date", { ascending: false });
+      if (!dErr) {
+        directedShootings = (dRows ?? []).map((d: any) => ({
+          id: d.id,
+          name: d.name ?? "",
+          shoot_date: d.shoot_date ?? "",
+          channel: d.channel ?? null,
+          location: d.location ?? null,
+          attended: attendedIds.has(d.id),
+        }));
+      }
+    }
+
     const salaries = (salariesRes.data ?? []).map((s: any) => ({
       id: s.id, amount: Number(s.amount), month: s.month,
     }));
@@ -273,6 +308,7 @@ export const getPublicProfile = createServerFn({ method: "GET" })
       bonuses,
       shootings,
       shootings_count: shootings.length,
+      directed_shootings: directedShootings,
     };
   });
 

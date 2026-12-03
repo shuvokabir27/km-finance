@@ -514,6 +514,14 @@ function ProfileView({
           />
         )}
 
+        {showAtt && (data.directed_shootings?.length ?? 0) > 0 && (
+          <DirectedShootingsSection
+            all={data.directed_shootings}
+            shootings={data.directed_shootings.filter((s) => inRange(s.shoot_date))}
+            periodLabel={monthLabel}
+          />
+        )}
+
         {/* চ্যানেল অনুযায়ী আয় — শুধু অ্যাডমিন দেখবে, সদস্য নয় */}
         {isAdminView && showAtt && member.type === "daily" && (
           <ChannelIncomeSection
@@ -777,6 +785,86 @@ function ShootingsSection({ shootings, periodLabel, showEarned }: { shootings: P
           )}
         </div>
       )}
+    </Section>
+  );
+}
+
+// পরিচালক হিসেবে করা শুটিং — সদস্যের নাম পরিচালক তালিকায় থাকলে দেখা যাবে
+function DirectedShootingsSection({ all, shootings, periodLabel }: {
+  all: PublicProfile["directed_shootings"];
+  shootings: PublicProfile["directed_shootings"];
+  periodLabel: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const limit = 4;
+  const visible = open ? shootings : shootings.slice(0, limit);
+  const channelCount = new Set(all.map((s) => s.channel).filter(Boolean)).size;
+
+  return (
+    <Section icon={<Clapperboard className="h-4 w-4" />} title={`পরিচালক হিসেবে শুটিং (${toBn(String(shootings.length))})`}>
+      <div className="space-y-2">
+        <div className="grid grid-cols-3 gap-2 rounded-2xl bg-gradient-to-r from-violet-700 via-purple-600 to-fuchsia-600 px-3 py-3 text-center text-white shadow-sm">
+          <div>
+            <div className="text-lg font-extrabold leading-tight tabular-nums">{toBn(String(shootings.length))}</div>
+            <div className="text-[10px] text-white/75">{periodLabel}</div>
+          </div>
+          <div className="border-x border-white/20">
+            <div className="text-lg font-extrabold leading-tight tabular-nums">{toBn(String(all.length))}</div>
+            <div className="text-[10px] text-white/75">সব সময়</div>
+          </div>
+          <div>
+            <div className="text-lg font-extrabold leading-tight tabular-nums">{toBn(String(channelCount))}</div>
+            <div className="text-[10px] text-white/75">চ্যানেল</div>
+          </div>
+        </div>
+
+        {shootings.length === 0 ? (
+          <Empty>{periodLabel} — এই সময়ে পরিচালনা করা কোনো শুটিং নেই</Empty>
+        ) : (
+          <ul className="space-y-2">
+            {visible.map((s) => {
+              const [y, m, d] = s.shoot_date.slice(0, 10).split("-").map(Number);
+              const valid = !!y && !!m && !!d;
+              return (
+                <li key={s.id} className="flex items-stretch gap-3 rounded-2xl border border-slate-200/70 bg-card p-2.5 shadow-2xs dark:border-zinc-800">
+                  <div className="flex w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-violet-50 py-1.5 text-violet-800 dark:bg-violet-950/60 dark:text-violet-200">
+                    <span className="text-lg font-extrabold leading-none">{valid ? toBn(String(d)) : "—"}</span>
+                    <span className="mt-0.5 text-[10px] font-semibold">{valid ? BN_MONTHS_SHORT[m - 1] : ""}</span>
+                  </div>
+                  <div className="min-w-0 flex-1 py-0.5">
+                    <div className="truncate text-sm font-semibold text-slate-900 dark:text-white">{s.name || "শুটিং"}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
+                      {s.channel && (
+                        <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-medium text-violet-800 dark:bg-violet-950/50 dark:text-violet-200">{s.channel}</span>
+                      )}
+                      {s.location && (
+                        <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{s.location}</span>
+                      )}
+                      {valid && y !== new Date().getFullYear() && <span>{toBn(String(y))}</span>}
+                      {s.attended && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          <BadgeCheck className="h-3 w-3" /> হাজিরা
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {shootings.length > limit && (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-2xl border bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-700 transition hover:bg-violet-100 dark:bg-violet-950/30 dark:text-violet-300"
+          >
+            <ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-300", open && "rotate-180")} />
+            {open ? "কম দেখুন" : `সব দেখুন (আরও ${toBn(String(shootings.length - limit))}টি)`}
+          </button>
+        )}
+      </div>
     </Section>
   );
 }
