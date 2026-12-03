@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { taka, toBn, bnDate } from "@/lib/format";
 import { useChannels } from "@/lib/brand";
 import { fetchClientSummary } from "@/lib/client-summary";
-import { CalendarDays, ChevronLeft, ChevronRight, Clapperboard, MapPin, Users, Receipt } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clapperboard, Clock, MapPin, Users, Receipt } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const BN_MONTHS = [
@@ -74,10 +74,27 @@ export function ShootingCalendar() {
     },
   });
 
+  // আজ বা তার পরের সবচেয়ে কাছের শুটিং (যেকোনো মাসের)
+  const todayStr = fmt(today);
+  const { data: nextShooting = null } = useQuery({
+    queryKey: ["calendar-next-shooting", todayStr],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("shootings")
+        .select("id, name, shoot_date, location, director, channel, contract_amount")
+        .gte("shoot_date", todayStr)
+        .order("shoot_date", { ascending: true })
+        .limit(1);
+      if (error) throw error;
+      return ((data ?? [])[0] ?? null) as Shooting | null;
+    },
+    staleTime: 1000 * 60 * 5,
+  });
+
   const byDay = useMemo(() => {
     const m: Record<number, Shooting[]> = {};
     shootings.forEach((s) => {
-      const d = new Date(s.shoot_date).getDate();
+      const d = Number(s.shoot_date.slice(8, 10));
       (m[d] ||= []).push(s);
     });
     return m;
@@ -85,13 +102,42 @@ export function ShootingCalendar() {
 
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const firstWeekday = new Date(year, month, 1).getDay();
-  const cells: (number | null)[] = [
-    ...Array(firstWeekday).fill(null),
-    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+  const prevMonthDays = new Date(year, month, 0).getDate();
+  // null-এর বদলে পাশের মাসের দিন (ফিকে করে দেখানো হবে)
+  const cells: { day: number; inMonth: boolean }[] = [
+    ...Array.from({ length: firstWeekday }, (_, i) => ({ day: prevMonthDays - firstWeekday + 1 + i, inMonth: false })),
+    ...Array.from({ length: daysInMonth }, (_, i) => ({ day: i + 1, inMonth: true })),
   ];
-  while (cells.length % 7 !== 0) cells.push(null);
+  for (let n = 1; cells.length % 7 !== 0; n++) cells.push({ day: n, inMonth: false });
 
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+  const isPastMonth = year < today.getFullYear() || (year === today.getFullYear() && month < today.getMonth());
+  const goToday = () => setCursor(new Date(today.getFullYear(), today.getMonth(), 1));
+
+  // মোবাইলে সোয়াইপ করে মাস বদলানো
+  const [touchX, setTouchX] = useState<number | null>(null);
+  const onTouchEnd = (x: number) => {
+    if (touchX === null) return;
+    const dx = x - touchX;
+    if (Math.abs(dx) > 50) setCursor(new Date(year, month + (dx < 0 ? 1 : -1), 1));
+    setTouchX(null);
+  };
+
+  const daysUntil = (iso: string) => {
+    const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+    const t = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    return Math.round((new Date(y, m - 1, d).getTime() - t.getTime()) / 86400000);
+  };
+  const relLabel = (n: number) => (n === 0 ? "আজ" : n === 1 ? "আগামীকাল" : `${toBn(n)} দিন পর`);
+
+  const openNext = () => {
+    if (!nextShooting) return;
+    const iso = nextShooting.shoot_date.slice(0, 10);
+    const [y, m] = iso.split("-").map(Number);
+    setCursor(new Date(y, m - 1, 1));
+    setFromList(false);
+    setSelectedDate(iso);
+  };
 
   const selectedShootings = selectedDate
     ? shootings.filter((s) => s.shoot_date.slice(0, 10) === selectedDate)
@@ -117,139 +163,156 @@ export function ShootingCalendar() {
   );
 
   return (
-    <section className="relative overflow-hidden rounded-3xl border border-rose-200/70 dark:border-white/10 bg-gradient-to-br from-white via-rose-50/30 to-amber-50/20 dark:from-slate-900 dark:via-slate-900/95 dark:to-slate-950 p-4 sm:p-5 shadow-xs flex flex-col h-full">
-      {/* Background radiant ambient light */}
-      <div className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-gradient-to-br from-rose-400/20 via-pink-400/15 to-amber-400/15 blur-2xl" />
-      <div className="pointer-events-none absolute -bottom-12 -left-12 h-36 w-36 rounded-full bg-gradient-to-tr from-emerald-400/15 via-teal-400/10 to-transparent blur-2xl" />
+    <section className="relative overflow-hidden rounded-3xl border border-rose-200/70 dark:border-white/10 bg-gradient-to-br from-white via-rose-50/40 to-amber-50/30 dark:from-slate-900 dark:via-slate-900/95 dark:to-slate-950 p-4 sm:p-5 shadow-sm flex flex-col h-full">
+      <div className="pointer-events-none absolute -top-16 -right-16 h-44 w-44 rounded-full bg-gradient-to-br from-rose-400/20 via-pink-400/15 to-amber-400/10 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-16 -left-16 h-40 w-40 rounded-full bg-gradient-to-tr from-emerald-400/15 via-teal-400/10 to-transparent blur-3xl" />
 
       {/* Header */}
-      <div className="relative z-10 mb-4 flex items-center justify-between">
-        <h2 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
-          <span className="grid h-7 w-7 place-items-center rounded-xl bg-gradient-to-br from-rose-500 via-red-500 to-rose-600 text-white shadow-md shadow-rose-500/30">
-            <CalendarDays className="h-4 w-4" />
+      <div className="relative z-10 mb-3.5 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-rose-500 via-red-500 to-rose-600 text-white shadow-lg shadow-rose-500/30">
+            <CalendarDays className="h-4.5 w-4.5" />
           </span>
-          <span>মাসিক ক্যালেন্ডার</span>
-        </h2>
-        <div className="flex items-center gap-1 bg-white/80 dark:bg-slate-800/80 backdrop-blur-md p-1 rounded-full border border-rose-200/60 dark:border-white/10 shadow-2xs">
-          <button
-            type="button"
-            onClick={() => setCursor(new Date(year, month - 1, 1))}
-            className="grid h-7 w-7 place-items-center rounded-full hover:bg-rose-100/70 dark:hover:bg-slate-700 text-rose-700 dark:text-slate-300 transition active:scale-95 cursor-pointer"
-            aria-label="আগের মাস"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <span className="min-w-[105px] text-center text-xs font-black text-rose-950 dark:text-slate-100 px-1">
-            {BN_MONTHS[month]} {toBn(String(year))}
-          </span>
-          <button
-            type="button"
-            onClick={() => setCursor(new Date(year, month + 1, 1))}
-            className="grid h-7 w-7 place-items-center rounded-full hover:bg-rose-100/70 dark:hover:bg-slate-700 text-rose-700 dark:text-slate-300 transition active:scale-95 cursor-pointer"
-            aria-label="পরের মাস"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
+          <div className="min-w-0 leading-tight">
+            <h2 className="truncate text-sm font-black text-slate-800 dark:text-slate-100">শুটিং ক্যালেন্ডার</h2>
+            <p className="truncate text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
+              {BN_MONTHS[month]} {toBn(String(year))}
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {!isCurrentMonth && (
+            <button
+              type="button"
+              onClick={goToday}
+              className="h-7 rounded-full bg-indigo-600 px-2.5 text-[10.5px] font-bold text-white shadow-md shadow-indigo-500/30 transition hover:bg-indigo-700 active:scale-95"
+            >
+              আজ
+            </button>
+          )}
+          <div className="flex items-center rounded-full border border-rose-200/70 bg-white/85 p-0.5 shadow-2xs backdrop-blur-md dark:border-white/10 dark:bg-slate-800/80">
+            <button
+              type="button"
+              onClick={() => setCursor(new Date(year, month - 1, 1))}
+              className="grid h-7 w-7 place-items-center rounded-full text-rose-700 transition hover:bg-rose-100/80 active:scale-90 dark:text-slate-300 dark:hover:bg-slate-700"
+              aria-label="আগের মাস"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setCursor(new Date(year, month + 1, 1))}
+              className="grid h-7 w-7 place-items-center rounded-full text-rose-700 transition hover:bg-rose-100/80 active:scale-90 dark:text-slate-300 dark:hover:bg-slate-700"
+              aria-label="পরের মাস"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* মোট শুটিং সারাংশ — ক্লিক করলে এই মাসের সব শুটিং দেখা যাবে */}
-      <button
-        type="button"
-        onClick={() => { setListFilter("all"); setListOpen(true); }}
-        disabled={shootings.length === 0}
-        className="group relative z-10 mb-3 flex w-full items-center gap-3 rounded-2xl border border-rose-200/70 dark:border-white/10 bg-white/85 dark:bg-slate-800/60 px-3 py-2.5 text-left shadow-2xs transition hover:border-rose-300 hover:shadow-md active:scale-[0.99] cursor-pointer disabled:cursor-default disabled:opacity-70"
-      >
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-md shadow-rose-500/25">
-          <Clapperboard className="h-4.5 w-4.5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">এই মাসে মোট শুটিং</div>
-          <div className="text-lg font-black leading-tight text-slate-800 dark:text-slate-100">
-            {toBn(shootings.length)} <span className="text-xs font-bold text-slate-500">টি</span>
-          </div>
-        </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <div className="flex gap-1">
-            <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-              নিজস্ব {toBn(ownCount)}
+      {/* Stats — ক্লিক করলে সেই ধরনের শুটিং তালিকা */}
+      <div className="relative z-10 mb-3 grid grid-cols-3 gap-1.5">
+        {([
+          ["all", "মোট", shootings.length, "from-slate-800 to-slate-700 text-white", "text-white/70"],
+          ["own", "নিজস্ব", ownCount, "from-emerald-500 to-teal-600 text-white", "text-white/80"],
+          ["client", "ক্লায়েন্ট", clientCount, "from-rose-500 to-red-600 text-white", "text-white/80"],
+        ] as const).map(([k, label, n, tone, sub]) => (
+          <button
+            key={k}
+            type="button"
+            disabled={n === 0}
+            onClick={() => { setListFilter(k); setListOpen(true); }}
+            className={`group rounded-2xl bg-gradient-to-br ${tone} px-2.5 py-2 text-left shadow-md transition hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.97] disabled:translate-y-0 disabled:opacity-60 disabled:shadow-none`}
+          >
+            <div className={`text-[10px] font-semibold ${sub}`}>{label}</div>
+            <div className="flex items-baseline gap-0.5">
+              <span className="text-lg font-black leading-tight">{toBn(n)}</span>
+              <span className={`text-[10px] font-bold ${sub}`}>টি</span>
+            </div>
+          </button>
+        ))}
+      </div>
+
+      {/* পরবর্তী শুটিং */}
+      {nextShooting && (() => {
+        const n = daysUntil(nextShooting.shoot_date);
+        const client = isClientShooting(nextShooting);
+        return (
+          <button
+            type="button"
+            onClick={openNext}
+            className="group relative z-10 mb-3 flex w-full items-center gap-2.5 rounded-2xl border border-indigo-200/70 bg-white/85 px-2.5 py-2 text-left shadow-2xs transition hover:border-indigo-300 hover:shadow-md active:scale-[0.99] dark:border-white/10 dark:bg-slate-800/60"
+          >
+            <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300">
+              <Clock className="h-4 w-4" />
+              {n <= 1 && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-ping rounded-full bg-amber-400" />}
             </span>
-            <span className="rounded-full bg-rose-100 dark:bg-rose-950/50 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
-              ক্লায়েন্ট {toBn(clientCount)}
+            <div className="min-w-0 flex-1">
+              <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">পরবর্তী শুটিং</div>
+              <div className="flex items-center gap-1.5">
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${client ? "bg-rose-500" : "bg-emerald-500"}`} />
+                <span className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">{nextShooting.name}</span>
+              </div>
+            </div>
+            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${n <= 1 ? "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300" : "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300"}`}>
+              {relLabel(n)}
             </span>
-          </div>
-          {shootings.length > 0 && (
-            <span className="text-[10px] font-semibold text-rose-600 group-hover:underline">সব দেখুন →</span>
-          )}
-        </div>
-      </button>
+          </button>
+        );
+      })()}
 
       {/* Weekdays Header */}
-      <div className="relative z-10 mb-2.5 grid grid-cols-7 gap-1 text-center text-[11px] font-bold">
-        {BN_WEEKDAYS.map((w, idx) => {
-          const isFriday = idx === 5; // শুক্র
-          const isSaturday = idx === 6; // শনি
-          return (
-            <div
-              key={w}
-              className={`py-1 rounded-lg ${
-                isFriday
-                  ? "bg-rose-100/80 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 font-black shadow-2xs"
-                  : isSaturday
-                  ? "bg-amber-100/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-400 font-bold"
-                  : "bg-white/60 dark:bg-slate-800/40 text-slate-600 dark:text-slate-300"
-              }`}
-            >
-              {w}
-            </div>
-          );
-        })}
+      <div className="relative z-10 mb-1.5 grid grid-cols-7 gap-1 text-center text-[10.5px] font-bold">
+        {BN_WEEKDAYS.map((w, idx) => (
+          <div
+            key={w}
+            className={`py-1 ${
+              idx === 5
+                ? "text-rose-600 dark:text-rose-400"
+                : idx === 6
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-slate-400 dark:text-slate-500"
+            }`}
+          >
+            {w}
+          </div>
+        ))}
       </div>
 
-      {/* Dates Grid */}
-      <div className="relative z-10 grid grid-cols-7 gap-1.5 flex-1">
-        {cells.map((d, i) => {
-          if (d === null) return <div key={i} className="aspect-square" />;
+      {/* Dates Grid — সোয়াইপ করে মাস বদলানো যায় */}
+      <div
+        key={`${year}-${month}`}
+        className="relative z-10 grid flex-1 grid-cols-7 gap-1 animate-in fade-in duration-300"
+        onTouchStart={(e) => setTouchX(e.touches[0].clientX)}
+        onTouchEnd={(e) => onTouchEnd(e.changedTouches[0].clientX)}
+      >
+        {cells.map(({ day: d, inMonth }, i) => {
+          if (!inMonth) {
+            return (
+              <div key={i} className="grid aspect-square place-items-center text-[11px] font-medium text-slate-300 dark:text-slate-700">
+                {toBn(d)}
+              </div>
+            );
+          }
           const items = byDay[d] || [];
           const has = items.length > 0;
           const isToday = isCurrentMonth && d === today.getDate();
-          const dayOfWeek = new Date(year, month, d).getDay();
-          const isFriday = dayOfWeek === 5;
+          const isPast = isPastMonth || (isCurrentMonth && d < today.getDate());
+          const isFriday = new Date(year, month, d).getDay() === 5;
+          const clientN = items.filter((s) => isClientShooting(s)).length;
+          const ownN = items.length - clientN;
 
-          const hasClient = items.some((s) => isClientShooting(s));
-          const hasOwn = items.some((s) => !isClientShooting(s));
+          let tone = "border-transparent bg-white/60 text-slate-600 dark:bg-slate-800/40 dark:text-slate-300";
+          if (isFriday) tone = "border-transparent bg-rose-50/60 text-rose-500 dark:bg-rose-950/20 dark:text-rose-400";
+          if (clientN && ownN) tone = "border-amber-300/80 bg-gradient-to-br from-emerald-100 via-white to-rose-100 text-slate-800 dark:from-emerald-950/60 dark:via-slate-800 dark:to-rose-950/60 dark:text-slate-100";
+          else if (clientN) tone = "border-rose-300/80 bg-gradient-to-br from-rose-100 to-rose-50 text-rose-800 dark:from-rose-950/60 dark:to-rose-900/30 dark:text-rose-200";
+          else if (ownN) tone = "border-emerald-300/80 bg-gradient-to-br from-emerald-100 to-emerald-50 text-emerald-800 dark:from-emerald-950/60 dark:to-emerald-900/30 dark:text-emerald-200";
 
-          let cellClass = isFriday
-            ? "bg-rose-50/70 dark:bg-rose-950/20 text-rose-700 dark:text-rose-300 hover:bg-rose-100/80 border border-rose-200/50 shadow-2xs font-semibold cursor-pointer"
-            : "bg-white/85 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-700 hover:border-rose-300 hover:text-rose-600 border border-slate-200/60 dark:border-white/5 shadow-2xs font-semibold cursor-pointer transition-all";
-          let dots = null;
-
-          if (hasClient && hasOwn) {
-            cellClass = "bg-gradient-to-br from-emerald-500 via-teal-500 to-rose-500 text-white font-black shadow-md shadow-emerald-500/25 border-0 hover:scale-110 active:scale-95 cursor-pointer";
-            dots = (
-              <span className="mt-0.5 inline-flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-white shadow-xs animate-pulse" />
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-300 shadow-xs animate-pulse" />
-              </span>
-            );
-          } else if (hasClient) {
-            // Client channel shooting -> Vivid Ruby/Rose Red Gradient
-            cellClass = "bg-gradient-to-br from-rose-500 via-red-500 to-rose-600 text-white font-black shadow-md shadow-rose-500/35 border-0 hover:scale-110 active:scale-95 cursor-pointer";
-            dots = <span className="mt-0.5 inline-block h-1.5 w-1.5 rounded-full bg-white shadow-xs" />;
-          } else if (hasOwn) {
-            // Own channel shooting -> Vibrant Emerald/Teal Green Gradient
-            cellClass = "bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-600 text-white font-black shadow-md shadow-emerald-500/35 border-0 hover:scale-110 active:scale-95 cursor-pointer";
-            dots = <span className="mt-0.5 inline-block h-1.5 w-1.5 rounded-full bg-white shadow-xs" />;
-          }
-
-          if (isToday) {
-            if (has) {
-              cellClass += " ring-3 ring-amber-400 ring-offset-2 ring-offset-white dark:ring-offset-slate-900 shadow-xl scale-105 z-10";
-            } else {
-              cellClass = "bg-gradient-to-br from-indigo-600 via-purple-600 to-indigo-700 text-white font-black shadow-lg shadow-indigo-500/40 ring-2 ring-indigo-300 ring-offset-1 scale-105 cursor-pointer z-10";
-              dots = <span className="mt-0.5 inline-block text-[9px] font-black text-amber-300 tracking-tighter">আজ</span>;
-            }
-          }
+          const dots = [
+            ...Array(Math.min(ownN, 3)).fill("bg-emerald-500"),
+            ...Array(Math.min(clientN, 3)).fill("bg-rose-500"),
+          ].slice(0, 4);
 
           return (
             <button
@@ -257,30 +320,42 @@ export function ShootingCalendar() {
               key={i}
               disabled={!has && !isToday}
               onClick={() => { setFromList(false); setSelectedDate(fmt(new Date(year, month, d))); }}
-              title={items?.map((x) => `${x.name}${isClientShooting(x) ? " (ক্লায়েন্ট)" : " (নিজস্ব)"}`).join(", ")}
-              className={`relative aspect-square rounded-xl text-center text-xs flex flex-col items-center justify-center transition-all duration-200 ${cellClass}`}
+              title={items.map((x) => `${x.name}${isClientShooting(x) ? " (ক্লায়েন্ট)" : " (নিজস্ব)"}`).join("\n")}
+              className={`relative flex aspect-square flex-col items-center justify-center rounded-xl border text-xs transition-all duration-200 ${tone} ${
+                has ? "cursor-pointer font-black shadow-xs hover:-translate-y-0.5 hover:shadow-md active:scale-95" : "font-semibold"
+              } ${isPast && !has && !isToday ? "opacity-55" : ""} ${
+                isToday ? "!border-indigo-500 ring-2 ring-indigo-400/40 cursor-pointer" : ""
+              }`}
             >
-              <span>{toBn(d)}</span>
-              {dots}
+              {isToday && (
+                <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 rounded-full bg-indigo-600 px-1.5 text-[8px] font-black leading-[13px] text-white shadow-sm">
+                  আজ
+                </span>
+              )}
+              <span className={isToday ? "text-indigo-700 dark:text-indigo-300 font-black" : ""}>{toBn(d)}</span>
+              {has && (
+                <span className="mt-0.5 flex items-center gap-[3px]">
+                  {dots.map((c, j) => (
+                    <span key={j} className={`h-1.5 w-1.5 rounded-full ${c}`} />
+                  ))}
+                </span>
+              )}
+              {items.length > 1 && (
+                <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-slate-900 px-1 text-[9px] font-black text-white shadow-sm dark:bg-white dark:text-slate-900">
+                  {toBn(items.length)}
+                </span>
+              )}
             </button>
           );
         })}
       </div>
 
       {/* Legend */}
-      <div className="relative z-10 mt-3.5 flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] pt-3 border-t border-rose-200/50 dark:border-white/10">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100/90 dark:bg-emerald-950/50 border border-emerald-300/80 text-emerald-800 dark:text-emerald-300 px-2.5 py-1 font-bold shadow-2xs">
-          <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-xs" />
-          নিজস্ব চ্যানেল (সবুজ)
-        </span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100/90 dark:bg-rose-950/50 border border-rose-300/80 text-rose-800 dark:text-rose-300 px-2.5 py-1 font-bold shadow-2xs">
-          <span className="h-2 w-2 rounded-full bg-rose-600 shadow-xs" />
-          ক্লায়েন্ট চ্যানেল (লাল)
-        </span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100/90 dark:bg-indigo-950/50 border border-indigo-300/80 text-indigo-800 dark:text-indigo-300 px-2.5 py-1 font-bold shadow-2xs">
-          <span className="h-2 w-2 rounded-full bg-indigo-600 shadow-xs" />
-          আজকের দিন
-        </span>
+      <div className="relative z-10 mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-rose-200/50 pt-2.5 text-[10.5px] font-semibold text-slate-500 dark:border-white/10 dark:text-slate-400">
+        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" />নিজস্ব</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-rose-500" />ক্লায়েন্ট</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full ring-2 ring-indigo-500" />আজ</span>
+        <span className="hidden sm:inline text-slate-400">· তারিখে চাপ দিন বিস্তারিত দেখতে</span>
       </div>
 
       <Dialog open={listOpen} onOpenChange={setListOpen}>
@@ -380,6 +455,9 @@ export function ShootingCalendar() {
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
+            {selectedShootings.length === 0 && (
+              <div className="rounded-2xl border border-dashed py-8 text-center text-sm text-muted-foreground">এই দিনে কোনো শুটিং নেই</div>
+            )}
             {selectedShootings.map((s) => (
               <ShootingDetailCard
                 key={s.id}
