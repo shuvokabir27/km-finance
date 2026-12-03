@@ -260,7 +260,7 @@ export const getPublicProfile = createServerFn({ method: "GET" })
       : salaries.reduce((s, x) => s + x.amount, 0);
     const bonusSum = bonuses.reduce((s, x) => s + x.amount, 0);
     const generalPaid = generalPayments.reduce((s, x) => s + x.amount, 0);
-    const generalBalance = generalEarned + bonusSum - generalPaid;
+    let generalBalance = generalEarned + bonusSum - generalPaid;
     const channelAccounts: PublicChannelAccount[] = sharedChannels
       .map((channel) => {
         const channelShootings = shootings.filter((s) => s.channel === channel.name);
@@ -279,6 +279,24 @@ export const getPublicProfile = createServerFn({ method: "GET" })
         };
       })
       .filter((channel) => channel.shootings.length > 0 || channel.payments.length > 0);
+
+    // পেমেন্ট পেজ ও SMS যে member_balance() ব্যবহার করে, প্রোফাইলেও সেটাই সত্য উৎস।
+    // উপরের হিসাব শুধু শুটিং-যুক্ত হাজিরা গোনে; শুটিং মুছে যাওয়া (shooting_id null) হাজিরা
+    // বাদ পড়ে বলে দুই জায়গায় ভিন্ন ব্যালেন্স দেখাত। RPC ব্যর্থ হলে উপরের হিসাবই থাকবে।
+    const { data: rpcGeneral, error: rpcGenErr } = await supabaseAdmin.rpc("member_balance", {
+      _member_id: member.id,
+      _channel_id: null,
+    });
+    if (!rpcGenErr && rpcGeneral != null) generalBalance = Number(rpcGeneral);
+    await Promise.all(
+      channelAccounts.map(async (channel) => {
+        const { data: rpcCh, error: rpcChErr } = await supabaseAdmin.rpc("member_balance", {
+          _member_id: member.id,
+          _channel_id: channel.id,
+        });
+        if (!rpcChErr && rpcCh != null) channel.balance = Number(rpcCh);
+      }),
+    );
     const balance = generalBalance + channelAccounts.reduce((sum, channel) => sum + channel.balance, 0);
 
     const phone = member.phone ?? null;
