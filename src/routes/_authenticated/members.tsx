@@ -24,6 +24,7 @@ import { sendMemberBalanceSms } from "@/lib/bulk-sms.functions";
 
 
 import { ConfirmDelete } from "@/components/confirm-delete";
+import { VerifiedBadge } from "@/components/verified-badge";
 import { PhoneInputBD } from "@/components/phone-input-bd";
 import { QrProfileInline } from "@/components/qr-profile-inline";
 
@@ -31,7 +32,7 @@ export const Route = createFileRoute("/_authenticated/members")({
   component: MembersPage,
 });
 
-type Member = { id: string; name: string; phone: string | null; role: string | null; type: "daily" | "monthly"; rate: number; photo_url: string | null };
+type Member = { id: string; name: string; phone: string | null; role: string | null; type: "daily" | "monthly"; rate: number; photo_url: string | null; is_verified?: boolean | null };
 
 function MembersPage() {
   const qc = useQueryClient();
@@ -222,7 +223,10 @@ function MemberDetailDialog({
           <MemberAvatar name={m.name} photoUrl={m.photo_url} size="lg" />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <h3 className="truncate font-semibold">{m.name}</h3>
+              <h3 className="flex min-w-0 items-center gap-1 font-semibold">
+                <span className="truncate">{m.name}</span>
+                {m.is_verified && <VerifiedBadge className="h-4 w-4 shrink-0" />}
+              </h3>
               <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${m.type === "daily" ? "bg-warning/15 text-warning-foreground" : "bg-primary/10 text-primary"}`}>
                 {m.type === "daily" ? "দৈনিক" : "মাসিক"}
               </span>
@@ -277,7 +281,10 @@ function MemberDetailDialog({
               <PhotoPicker member={m} onPick={onChangePhoto} />
               <div>
                 <div className="flex min-w-0 items-center justify-center gap-2">
-                  <h2 className="min-w-0 truncate text-lg font-bold">{m.name}</h2>
+                  <h2 className="flex min-w-0 items-center gap-1 text-lg font-bold">
+                    <span className="truncate">{m.name}</span>
+                    {m.is_verified && <VerifiedBadge className="h-5 w-5 shrink-0" />}
+                  </h2>
                   <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${m.type === "daily" ? "bg-warning/15 text-warning-foreground" : "bg-primary/10 text-primary"}`}>
                     {m.type === "daily" ? "দৈনিক" : "মাসিক"}
                   </span>
