@@ -11,6 +11,7 @@ import { MemberAvatar } from "@/components/member-avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { ConfirmDelete } from "@/components/confirm-delete";
+import { notifyAttendanceSms } from "@/lib/payment-sms";
 
 export const Route = createFileRoute("/_authenticated/attendance")({
   component: AttendancePage,
@@ -186,8 +187,10 @@ function AttendancePage() {
         { onConflict: "member_id,date" },
       );
       if (error) throw error;
+      return { memberId, present, shooting_id };
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
+      if (res.present) notifyAttendanceSms(res.shooting_id, [res.memberId]);
       qc.invalidateQueries({ queryKey: ["attendance", date] });
       qc.invalidateQueries({ queryKey: ["attendance-history"] });
       qc.invalidateQueries({ queryKey: ["balances"] });
@@ -253,9 +256,11 @@ function AttendancePage() {
       });
       const { error } = await supabase.from("attendance").upsert(rows, { onConflict: "member_id,date" });
       if (error) throw error;
-      return entries.length;
+      const presentIds = rows.filter((r) => r.present).map((r) => r.member_id);
+      return { count: entries.length, shooting_id, presentIds };
     },
-    onSuccess: (count) => {
+    onSuccess: ({ count, shooting_id, presentIds }) => {
+      notifyAttendanceSms(shooting_id, presentIds);
       setPending({});
       setPendingRate({});
       qc.invalidateQueries({ queryKey: ["attendance", date] });

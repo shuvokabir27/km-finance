@@ -11,6 +11,9 @@ import { GlobalSearchDialog } from "@/components/global-search-dialog";
 import { TopScrollingTicker } from "@/components/top-scrolling-ticker";
 import { QuickDuePaymentDialog } from "@/components/quick-due-payment-dialog";
 import kmLogo from "@/assets/km-logo.png";
+import { clearIdleActivity, isIdleExpired, useIdleLogout } from "@/hooks/use-idle-logout";
+
+const IDLE_LOGOUT_MSG = "৫ মিনিট কোনো কাজ না করায় অটো লগআউট হয়েছে";
 
 
 
@@ -26,6 +29,13 @@ export const Route = createFileRoute("/_authenticated")({
     if (!isAdmin) {
       await supabase.auth.signOut();
       throw redirect({ to: "/auth", search: { denied: "1" } });
+    }
+    // ট্যাব বন্ধ/নিষ্ক্রিয় অবস্থায় ৫ মিনিট পার হলে আবার লগইন করতে হবে
+    if (isIdleExpired(data.user)) {
+      clearIdleActivity();
+      await supabase.auth.signOut();
+      toast.info(IDLE_LOGOUT_MSG);
+      throw redirect({ to: "/auth" });
     }
     return { user: data.user };
   },
@@ -75,7 +85,13 @@ function AuthedLayout() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [duePayOpen, setDuePayOpen] = useState(false);
 
+  useIdleLogout((reason) => {
+    if (reason === "idle") toast.info(IDLE_LOGOUT_MSG);
+    navigate({ to: "/auth" });
+  });
+
   const logout = async () => {
+    clearIdleActivity();
     await supabase.auth.signOut();
     toast.success("লগআউট হয়েছে");
     navigate({ to: "/auth" });

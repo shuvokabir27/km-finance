@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { bnDate, taka, toBn } from "@/lib/format";
 import { MemberAvatar } from "@/components/member-avatar";
 import { ConfirmDelete } from "@/components/confirm-delete";
+import { notifyAttendanceSms } from "@/lib/payment-sms";
 
 type Shoot = { id: string; name: string; shoot_date: string; location: string | null; director: string | null };
 type Member = { id: string; name: string; role: string | null; rate: number; type: string; photo_url: string | null };
@@ -363,8 +364,12 @@ function AttendanceDialog({ shoot, excluded, onClose, onDone }: {
         const { error } = await supabase.from("attendance").upsert(rows, { onConflict: "member_id,date" });
         if (error) throw error;
       }
+      return presentIds;
     },
-    onSuccess: () => { toast.success("হাজিরা সংরক্ষণ হয়েছে"); onDone(); onClose(); },
+    onSuccess: (presentIds) => {
+      // আগে যাদের SMS গেছে তাদের সার্ভার বাদ দেয় — শুধু নতুন যুক্তরা পাবে
+      notifyAttendanceSms(shoot.id, presentIds);
+      toast.success("হাজিরা সংরক্ষণ হয়েছে"); onDone(); onClose(); },
     onError: (e: Error) => toast.error(e.message),
   });
 

@@ -4,7 +4,7 @@
  * টেমপ্লেটে {নাম}, {টাকা} এর মতো ঘর লিখলে পাঠানোর সময় আসল মান বসে যায়।
  */
 
-export type SmsTemplateKey = "payment" | "payment_cash" | "balance" | "due_reminder" | "all_paid";
+export type SmsTemplateKey = "payment" | "payment_cash" | "attendance" | "balance" | "due_reminder" | "all_paid";
 
 export type SmsTemplates = Record<SmsTemplateKey, string>;
 
@@ -38,6 +38,18 @@ export const SMS_TEMPLATE_META: Record<SmsTemplateKey, Meta> = {
       { key: "তারিখ", desc: "পেমেন্টের তারিখ", sample: "৩০/১১/২০২৬" },
     ],
     default: "প্রিয় {নাম}, আপনাকে ক্যাশ {টাকা} টাকা দেওয়া হয়েছে।",
+  },
+  attendance: {
+    label: "হাজিরা SMS",
+    description: "হাজিরা সেভ হলে নতুন উপস্থিত সদস্যের কাছে যায় (একই শুটিংয়ে একজনের কাছে একবারই)",
+    placeholders: [
+      { key: "নাম", desc: "শর্ট নাম", sample: "Sojib" },
+      { key: "পুরো নাম", desc: "সদস্যের পুরো নাম", sample: "Sojib Mazi" },
+      { key: "শুটিং", desc: "শুটিংয়ের নাম", sample: "ঈদ নাটক" },
+      { key: "তারিখ", desc: "শুটিংয়ের তারিখ", sample: "১৬/১২/২০২৬" },
+    ],
+    default:
+      "প্রিয় {নাম}, কুয়াকাটা মাল্টিমিডিয়ার \"{শুটিং}\" শুটিংয়ে ({তারিখ}) আপনার হাজিরা যুক্ত হয়েছে। ধন্যবাদ!",
   },
   balance: {
     label: "ব্যালেন্স SMS",

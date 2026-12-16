@@ -255,3 +255,104 @@ export const sendPaymentSms = createServerFn({ method: "POST" })
     await sendOne(intl, message);
     return { sent: true, message };
   });
+
+// ---------------------------------------------------------------------------
+// হাজিরা SMS — হাজিরা সেভ হলে নতুন উপস্থিত সদস্যদের ছোট মেসেজ।
+// attendance_sms_log টেবিলে (member_id, shooting_id) ইউনিক — তাই একই শুটিংয়ে
+// একজনের কাছে কখনো দুইবার মেসেজ যায় না (এডিট, আবার সেভ, অন্য ট্যাব — সব ক্ষেত্রে)।
+// ---------------------------------------------------------------------------
+const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
+const bnDigits = (s: string) => s.replace(/\d/g, (d) => BN_DIGITS[Number(d)]);
+const UUID_RE = /^[0-9a-f-]{36}$/i;
+
+export const sendAttendanceSms = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { shootingId: string; memberIds: string[] }) => {
+    if (!UUID_RE.test(d?.shootingId ?? "")) throw new Error("শুটিং সঠিক নয়");
+    const memberIds = Array.from(new Set((d.memberIds ?? []).filter((id) => UUID_RE.test(id)))).slice(0, 200);
+    return { shootingId: d.shootingId, memberIds };
+  })
+  .handler(async ({ data, context }) => {
+    const { supabase } = context;
+    const empty = { sent: 0, failed: 0, skipped: 0, errors: [] as string[] };
+    if (data.memberIds.length === 0) return empty;
+
+    const { data: shooting } = await supabase
+      .from("shootings")
+      .select("id, name, shoot_date")
+      .eq("id", data.shootingId)
+      .maybeSingle();
+    if (!shooting) return { ...empty, errors: ["শুটিং পাওয়া যায়নি"] };
+
+    // শুধু যাদের এই শুটিংয়ে সত্যিই উপস্থিত হিসেবে হাজিরা আছে
+    const { data: att, error: attErr } = await supabase
+      .from("attendance")
+      .select("member_id")
+      .eq("shooting_id", shooting.id)
+      .eq("present", true)
+      .in("member_id", data.memberIds);
+    if (attErr) throw new Error(attErr.message);
+    const presentIds = (att ?? []).map((r) => r.member_id as string);
+    if (presentIds.length === 0) return empty;
+
+    // লগে নতুন সারি ঢুকলে তবেই পাঠানো হবে; আগে থেকে থাকলে বাদ
+    const { data: u } = await supabase.auth.getUser();
+    const { data: inserted, error: logErr } = await (supabase as any)
+      .from("attendance_sms_log")
+      .upsert(
+        presentIds.map((member_id) => ({ owner_id: u.user?.id, member_id, shooting_id: shooting.id })),
+        { onConflict: "member_id,shooting_id", ignoreDuplicates: true },
+      )
+      .select("member_id");
+    if (logErr) {
+      throw new Error(
+        /attendance_sms_log/.test(logErr.message)
+          ? "attendance_sms_log টেবিল নেই — Supabase এ নতুন SQL মাইগ্রেশন চালান"
+          : logErr.message,
+      );
+    }
+    const toSend = ((inserted ?? []) as { member_id: string }[]).map((r) => r.member_id);
+    const skipped = presentIds.length - toSend.length;
+    if (toSend.length === 0) return { ...empty, skipped };
+
+    const { data: members } = await supabase.from("members").select("id, name, phone").in("id", toSend);
+    const templates = resolveSmsTemplates(u.user?.user_metadata?.sms_templates);
+    const [y, m, d] = String(shooting.shoot_date).split("-");
+    const dateLabel = bnDigits(`${d}/${m}/${y}`);
+
+    let sent = 0;
+    const errors: string[] = [];
+    const unsent: string[] = [];
+    for (const mem of members ?? []) {
+      const intl = normalizeBd(mem.phone ?? "");
+      if (!intl) {
+        errors.push(`${mem.name}: মোবাইল নাম্বার নেই/সঠিক নয়`);
+        unsent.push(mem.id);
+        continue;
+      }
+      const message = fillSmsTemplate(templates.attendance, {
+        "নাম": smsShortName(mem.name),
+        "পুরো নাম": mem.name,
+        "শুটিং": shooting.name,
+        "তারিখ": dateLabel,
+      });
+      try {
+        await sendOne(intl, message);
+        sent++;
+      } catch (e: any) {
+        errors.push(`${mem.name}: ${e?.message || "ব্যর্থ"}`);
+        unsent.push(mem.id);
+      }
+    }
+
+    // যাদের যায়নি তাদের লগ মুছে দিই, যাতে পরে আবার চেষ্টা করা যায়
+    if (unsent.length) {
+      await (supabase as any)
+        .from("attendance_sms_log")
+        .delete()
+        .eq("shooting_id", shooting.id)
+        .in("member_id", unsent);
+    }
+
+    return { sent, failed: errors.length, skipped, errors };
+  });
