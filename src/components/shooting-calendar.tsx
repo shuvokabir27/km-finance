@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { taka, toBn, bnDate } from "@/lib/format";
@@ -169,7 +169,7 @@ export function ShootingCalendar() {
 
       {/* Header */}
       <div className="relative z-10 mb-3.5 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-rose-500 via-red-500 to-rose-600 text-white shadow-lg shadow-rose-500/30">
             <CalendarDays className="h-4.5 w-4.5" />
           </span>
@@ -178,6 +178,11 @@ export function ShootingCalendar() {
             <p className="truncate text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
               {BN_MONTHS[month]} {toBn(String(year))}
             </p>
+            <ShootingTicker
+              items={sortedMonth}
+              isClient={isClientShooting}
+              onPick={(day) => { setFromList(false); setSelectedDate(day); }}
+            />
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -477,6 +482,92 @@ export function ShootingCalendar() {
         </DialogContent>
       </Dialog>
     </section>
+  );
+}
+
+// প্রতিবার এলোমেলোভাবে একটা ট্রানজিশন বেছে নেওয়া হয়
+const TICKER_FX = [
+  "slide-in-from-bottom-3",
+  "slide-in-from-top-3",
+  "slide-in-from-right-8",
+  "slide-in-from-left-8",
+  "zoom-in-50",
+  "zoom-in-125",
+  "spin-in-6 zoom-in-90",
+  "slide-in-from-bottom-3 zoom-in-75",
+  "slide-in-from-right-8 spin-in-3",
+  "blur-in",
+];
+
+/** হেডারে এই মাসের শুটিংগুলো একটা একটা করে স্লাইড হয়ে দেখায় (নাম · চ্যানেল) */
+function ShootingTicker({
+  items,
+  isClient,
+  onPick,
+}: {
+  items: Shooting[];
+  isClient: (s: Shooting) => boolean;
+  onPick: (day: string) => void;
+}) {
+  const [idx, setIdx] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [fx, setFx] = useState(0);
+
+
+  // মাস বদলালে প্রথম থেকে শুরু
+  const sig = items.map((s) => s.id).join(",");
+  useEffect(() => setIdx(0), [sig]);
+
+  useEffect(() => {
+    if (items.length < 2 || paused) return;
+    const t = window.setInterval(() => {
+      setIdx((i) => (i + 1) % items.length);
+      // নতুন শুটিং এলে আগেরটার থেকে আলাদা একটা এলোমেলো ট্রানজিশন
+      setFx((prev) => {
+        const n = Math.floor(Math.random() * TICKER_FX.length);
+        return n === prev ? (n + 1) % TICKER_FX.length : n;
+      });
+    }, 2800);
+    return () => window.clearInterval(t);
+  }, [items.length, paused]);
+
+  if (items.length === 0) return null;
+  const s = items[idx % items.length];
+  const client = isClient(s);
+  const day = s.shoot_date.slice(0, 10);
+
+  return (
+    <button
+      type="button"
+      onClick={() => onPick(day)}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      title={`${s.name}${s.channel ? " · " + s.channel : ""}`}
+      className="mt-0.5 flex h-[18px] w-full min-w-0 items-center overflow-hidden text-left"
+      aria-live="polite"
+    >
+      <span
+        key={s.id}
+        className={`flex min-w-0 items-center gap-1 animate-in fade-in duration-500 ease-out ${TICKER_FX[fx]}`}
+      >
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${client ? "bg-rose-500" : "bg-emerald-500"}`} />
+        <span className="shrink-0 text-[10px] font-bold text-slate-400 dark:text-slate-500">
+          {toBn(Number(day.slice(8, 10)))}
+        </span>
+        <span className="min-w-0 truncate text-[11px] font-bold text-slate-700 dark:text-slate-200">{s.name}</span>
+        {s.channel && (
+          <span
+            className={`shrink-0 whitespace-nowrap rounded-full px-1.5 text-[9.5px] font-bold leading-[15px] ${
+              client
+                ? "bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300"
+                : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+            }`}
+          >
+            {s.channel}
+          </span>
+        )}
+      </span>
+    </button>
   );
 }
 
