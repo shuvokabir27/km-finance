@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet, redirect, Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Users, CalendarCheck, BadgeDollarSign, LogOut, LayoutDashboard, Clapperboard, Settings as SettingsIcon, UserSearch, MoreHorizontal, MessageSquare, Tv, FileText, PartyPopper, Wallet, Handshake, Search, Bell, User, MapPin, ShieldCheck } from "lucide-react";
+import { Users, CalendarCheck, BadgeDollarSign, LogOut, LayoutDashboard, Clapperboard, Settings as SettingsIcon, UserSearch, MoreHorizontal, MessageSquare, Tv, FileText, PartyPopper, Wallet, Handshake, Search, Bell, User, MapPin, ShieldCheck, UploadCloud } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { toast } from "sonner";
 import { InstallAppButton } from "@/components/install-app-button";
@@ -53,6 +53,7 @@ const MORE_NAV = [
   { to: "/payments", label: "পেমেন্ট হিসাব", icon: BadgeDollarSign },
   { to: "/client-dues", label: "ক্লায়েন্ট হিসাব", icon: Wallet },
   { to: "/shared-channels", label: "শেয়ার চ্যানেল", icon: Handshake },
+  { to: "/uploads", label: "নাটক আপলোড", icon: UploadCloud },
   { to: "/locations", label: "লোকেশন", icon: MapPin },
   { to: "/verify", label: "সদস্য ভেরিফাই", icon: ShieldCheck },
   { to: "/reports", label: "রিপোর্টস", icon: FileText },

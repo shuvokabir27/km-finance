@@ -437,6 +437,7 @@ export type Database = {
           share_to: string | null
           share_token: string | null
           is_verified: boolean
+          can_manage_uploads: boolean
           verified_at: string | null
           type: Database["public"]["Enums"]["member_type"]
         }
@@ -454,6 +455,7 @@ export type Database = {
           share_to?: string | null
           share_token?: string | null
           is_verified?: boolean
+          can_manage_uploads?: boolean
           verified_at?: string | null
           type: Database["public"]["Enums"]["member_type"]
         }
@@ -471,6 +473,7 @@ export type Database = {
           share_to?: string | null
           share_token?: string | null
           is_verified?: boolean
+          can_manage_uploads?: boolean
           verified_at?: string | null
           type?: Database["public"]["Enums"]["member_type"]
         }
@@ -702,6 +705,10 @@ export type Database = {
         Row: {
           channel: string | null
           contract_amount: number | null
+          is_uploaded: boolean
+          upload_link: string | null
+          upload_updated_by: string | null
+          uploaded_at: string | null
           created_at: string
           director: string | null
           id: string
@@ -714,6 +721,10 @@ export type Database = {
         Insert: {
           channel?: string | null
           contract_amount?: number | null
+          is_uploaded?: boolean
+          upload_link?: string | null
+          upload_updated_by?: string | null
+          uploaded_at?: string | null
           created_at?: string
           director?: string | null
           id?: string
@@ -726,6 +737,10 @@ export type Database = {
         Update: {
           channel?: string | null
           contract_amount?: number | null
+          is_uploaded?: boolean
+          upload_link?: string | null
+          upload_updated_by?: string | null
+          uploaded_at?: string | null
           created_at?: string
           director?: string | null
           id?: string

@@ -25,6 +25,7 @@ import { ACCOUNT_KIND_LABEL, type AccountKind, BD_BANKS } from "@/lib/bd-banks";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { VerifiedBadge } from "@/components/verified-badge";
+import { UploadManagerSection } from "@/components/upload-manager-section";
 import kmLogo from "@/assets/km-logo.png";
 
 const BN_MONTHS = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
@@ -478,6 +479,9 @@ function ProfileView({
             </div>
           )}
         </div>
+
+        {/* আপলোড ম্যানেজারের দায়িত্ব থাকলে সব শুটিং ও আপলোড আপডেট */}
+        {member.can_manage_uploads && <UploadManagerSection memberId={member.id} token={token} />}
 
         {/* ── Summary ── */}
         <Section icon={<CalendarRange className="h-4 w-4" />} title={`হিসাব — ${monthLabel}`}>

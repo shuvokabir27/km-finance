@@ -1559,3 +1559,16 @@ ALTER TABLE public.attendance_sms_log ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "own attendance sms log" ON public.attendance_sms_log;
 CREATE POLICY "own attendance sms log" ON public.attendance_sms_log FOR ALL TO authenticated
   USING (owner_id = auth.uid()) WITH CHECK (owner_id = auth.uid());
+
+-- ------------------------------------------------------------------------------
+-- Migration: 20261216150000_shooting_upload_status.sql
+-- ------------------------------------------------------------------------------
+
+ALTER TABLE public.members
+  ADD COLUMN IF NOT EXISTS can_manage_uploads boolean NOT NULL DEFAULT false;
+
+ALTER TABLE public.shootings
+  ADD COLUMN IF NOT EXISTS is_uploaded boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS uploaded_at timestamptz,
+  ADD COLUMN IF NOT EXISTS upload_link text,
+  ADD COLUMN IF NOT EXISTS upload_updated_by text;

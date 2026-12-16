@@ -26,6 +26,7 @@ import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedSharedChannelsRouteImport } from './routes/_authenticated/shared-channels'
 import { Route as AuthenticatedShootingsRouteImport } from './routes/_authenticated/shootings'
 import { Route as AuthenticatedSmsRouteImport } from './routes/_authenticated/sms'
+import { Route as AuthenticatedUploadsRouteImport } from './routes/_authenticated/uploads'
 import { Route as AuthenticatedVerifyRouteImport } from './routes/_authenticated/verify'
 import { Route as ApiPingRouteImport } from './routes/api/ping'
 import { Route as PMemberIdRouteImport } from './routes/p.$memberId'
@@ -118,6 +119,11 @@ const AuthenticatedSmsRoute = AuthenticatedSmsRouteImport.update({
   path: '/sms',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedUploadsRoute = AuthenticatedUploadsRouteImport.update({
+  id: '/uploads',
+  path: '/uploads',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedVerifyRoute = AuthenticatedVerifyRouteImport.update({
   id: '/verify',
   path: '/verify',
@@ -161,6 +167,7 @@ export interface FileRoutesByFullPath {
   '/shared-channels': typeof AuthenticatedSharedChannelsRoute
   '/shootings': typeof AuthenticatedShootingsRoute
   '/sms': typeof AuthenticatedSmsRoute
+  '/uploads': typeof AuthenticatedUploadsRoute
   '/verify': typeof AuthenticatedVerifyRoute
   '/api/ping': typeof ApiPingRoute
   '/p/$memberId': typeof PMemberIdRoute
@@ -184,6 +191,7 @@ export interface FileRoutesByTo {
   '/shared-channels': typeof AuthenticatedSharedChannelsRoute
   '/shootings': typeof AuthenticatedShootingsRoute
   '/sms': typeof AuthenticatedSmsRoute
+  '/uploads': typeof AuthenticatedUploadsRoute
   '/verify': typeof AuthenticatedVerifyRoute
   '/api/ping': typeof ApiPingRoute
   '/p/$memberId': typeof PMemberIdRoute
@@ -209,6 +217,7 @@ export interface FileRoutesById {
   '/_authenticated/shared-channels': typeof AuthenticatedSharedChannelsRoute
   '/_authenticated/shootings': typeof AuthenticatedShootingsRoute
   '/_authenticated/sms': typeof AuthenticatedSmsRoute
+  '/_authenticated/uploads': typeof AuthenticatedUploadsRoute
   '/_authenticated/verify': typeof AuthenticatedVerifyRoute
   '/api/ping': typeof ApiPingRoute
   '/p/$memberId': typeof PMemberIdRoute
@@ -234,6 +243,7 @@ export interface FileRouteTypes {
     | '/shared-channels'
     | '/shootings'
     | '/sms'
+    | '/uploads'
     | '/verify'
     | '/api/ping'
     | '/p/$memberId'
@@ -257,6 +267,7 @@ export interface FileRouteTypes {
     | '/shared-channels'
     | '/shootings'
     | '/sms'
+    | '/uploads'
     | '/verify'
     | '/api/ping'
     | '/p/$memberId'
@@ -281,6 +292,7 @@ export interface FileRouteTypes {
     | '/_authenticated/shared-channels'
     | '/_authenticated/shootings'
     | '/_authenticated/sms'
+    | '/_authenticated/uploads'
     | '/_authenticated/verify'
     | '/api/ping'
     | '/p/$memberId'
@@ -420,6 +432,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSmsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/uploads': {
+      id: '/_authenticated/uploads'
+      path: '/uploads'
+      fullPath: '/uploads'
+      preLoaderRoute: typeof AuthenticatedUploadsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/verify': {
       id: '/_authenticated/verify'
       path: '/verify'
@@ -472,6 +491,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSharedChannelsRoute: typeof AuthenticatedSharedChannelsRoute
   AuthenticatedShootingsRoute: typeof AuthenticatedShootingsRoute
   AuthenticatedSmsRoute: typeof AuthenticatedSmsRoute
+  AuthenticatedUploadsRoute: typeof AuthenticatedUploadsRoute
   AuthenticatedVerifyRoute: typeof AuthenticatedVerifyRoute
 }
 
@@ -489,6 +509,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSharedChannelsRoute: AuthenticatedSharedChannelsRoute,
   AuthenticatedShootingsRoute: AuthenticatedShootingsRoute,
   AuthenticatedSmsRoute: AuthenticatedSmsRoute,
+  AuthenticatedUploadsRoute: AuthenticatedUploadsRoute,
   AuthenticatedVerifyRoute: AuthenticatedVerifyRoute,
 }
 

@@ -75,6 +75,8 @@ export type PublicProfile = {
     has_phone: boolean;
     phone_masked: string | null;
     is_verified: boolean;
+    /** অ্যাডমিন আপলোড ম্যানেজারের দায়িত্ব দিলে true */
+    can_manage_uploads: boolean;
   };
   range: { from: string | null; to: string | null };
   balance: number;
@@ -132,6 +134,13 @@ export const getPublicProfile = createServerFn({ method: "GET" })
       .eq("id", member.id)
       .maybeSingle();
     const isVerified = !verifiedRes.error && !!verifiedRes.data?.is_verified;
+    // আলাদা কোয়েরি — আপলোড মাইগ্রেশন না চললেও প্রোফাইল লোড হবে
+    const uploadRoleRes = await supabaseAdmin
+      .from("members")
+      .select("can_manage_uploads")
+      .eq("id", member.id)
+      .maybeSingle();
+    const canManageUploads = !uploadRoleRes.error && !!uploadRoleRes.data?.can_manage_uploads;
 
     const from: string | null = null;
     const to: string | null = null;
@@ -315,6 +324,7 @@ export const getPublicProfile = createServerFn({ method: "GET" })
         has_phone: !!phone,
         phone_masked: phoneMasked,
         is_verified: isVerified,
+        can_manage_uploads: canManageUploads,
       },
       range: { from, to },
       balance,
