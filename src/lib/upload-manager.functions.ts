@@ -83,3 +83,34 @@ export const setShootingUploaded = createServerFn({ method: "POST" })
     if (!row) throw new Error("শুটিং পাওয়া যায়নি");
     return row as unknown as UploadShooting;
   });
+
+/** আপলোড ম্যানেজার শুটিংয়ের নাম বদলাতে পারে (নাটকের আসল নাম আপলোডের সময় ঠিক করা) */
+export const renameUploadShooting = createServerFn({ method: "POST" })
+  .inputValidator((d: { memberId: string; token: string; shootingId: string; name: string }) => {
+    if (!UUID_RE.test(d?.shootingId ?? "")) throw new Error("শুটিং সঠিক নয়");
+    const name = String(d.name ?? "").replace(/\s+/g, " ").trim();
+    if (!name) throw new Error("নাম দিন");
+    if (name.length > 150) throw new Error("নাম অনেক বড়");
+    return {
+      memberId: String(d.memberId ?? ""),
+      token: String(d.token ?? "").slice(0, 300),
+      shootingId: d.shootingId,
+      name,
+    };
+  })
+  .handler(async ({ data }): Promise<UploadShooting> => {
+    const { member, supabaseAdmin } = await requireUploadManager(data.memberId, data.token);
+    const { data: row, error } = await supabaseAdmin
+      .from("shootings")
+      .update({ name: data.name })
+      .eq("id", data.shootingId)
+      .eq("owner_id", member.owner_id)
+      .select(UPLOAD_COLS)
+      .maybeSingle();
+    if (error) {
+      if (error.code === "23505") throw new Error("একই তারিখে এই নামে আরেকটা শুটিং আছে");
+      throw new Error(error.message);
+    }
+    if (!row) throw new Error("শুটিং পাওয়া যায়নি");
+    return row as unknown as UploadShooting;
+  });

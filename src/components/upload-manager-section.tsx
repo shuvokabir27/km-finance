@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Clock3, ExternalLink, Search, Undo2, UploadCloud } from "lucide-react";
+import { CheckCircle2, Clock3, ExternalLink, Pencil, Search, Undo2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { bnDate, toBn } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { getUploadShootings, setShootingUploaded, type UploadShooting } from "@/lib/upload-manager.functions";
+import { getUploadShootings, renameUploadShooting, setShootingUploaded, type UploadShooting } from "@/lib/upload-manager.functions";
 
 const BN_MONTHS_SHORT = ["জানু", "ফেব্রু", "মার্চ", "এপ্রি", "মে", "জুন", "জুলা", "আগ", "সেপ্টে", "অক্টো", "নভে", "ডিসে"];
 type Filter = "pending" | "uploaded" | "all";
@@ -22,6 +22,8 @@ export function UploadManagerSection({ memberId, token }: { memberId: string; to
   const [limit, setLimit] = useState(PAGE);
   const [marking, setMarking] = useState<UploadShooting | null>(null);
   const [link, setLink] = useState("");
+  const [renaming, setRenaming] = useState<UploadShooting | null>(null);
+  const [newName, setNewName] = useState("");
 
   const { data: rows = [], isLoading, error } = useQuery({
     queryKey: key,
@@ -37,6 +39,16 @@ export function UploadManagerSection({ memberId, token }: { memberId: string; to
       toast.success(row.is_uploaded ? `"${row.name}" আপলোড হয়েছে হিসেবে চিহ্নিত` : `"${row.name}" আবার বাকি তালিকায়`);
       setMarking(null);
       setLink("");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const rename = useMutation({
+    mutationFn: (v: { shootingId: string; name: string }) => renameUploadShooting({ data: { memberId, token, ...v } }),
+    onSuccess: (row) => {
+      qc.setQueryData<UploadShooting[]>(key, (old) => (old ?? []).map((r) => (r.id === row.id ? row : r)));
+      toast.success(`নাম বদলে "${row.name}" করা হয়েছে`);
+      setRenaming(null);
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -142,7 +154,18 @@ export function UploadManagerSection({ memberId, token }: { memberId: string; to
                       {y !== new Date().getFullYear() && <span className="text-[9px]">{toBn(y)}</span>}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-slate-900 dark:text-white">{s.name}</div>
+                      <div className="flex min-w-0 items-center gap-1">
+                        <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">{s.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => { setRenaming(s); setNewName(s.name); }}
+                          className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                          aria-label={`${s.name} এর নাম বদলান`}
+                          title="নাম বদলান"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                      </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
                         {s.channel && (
                           <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-medium text-sky-800 dark:bg-sky-950/50 dark:text-sky-200">
@@ -244,6 +267,37 @@ export function UploadManagerSection({ memberId, token }: { memberId: string; to
             >
               <CheckCircle2 className="mr-1 h-4 w-4" />
               {save.isPending ? "সেভ হচ্ছে…" : "হ্যাঁ, আপলোড হয়েছে"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!renaming} onOpenChange={(o) => !o && setRenaming(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-base">শুটিংয়ের নাম বদলান</DialogTitle>
+          </DialogHeader>
+          {renaming && (
+            <form
+              id="rename-shooting"
+              className="space-y-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const name = newName.trim();
+                if (!name || name === renaming.name) return setRenaming(null);
+                rename.mutate({ shootingId: renaming.id, name });
+              }}
+            >
+              <div className="text-[11px] text-muted-foreground">
+                {bnDate(renaming.shoot_date)}
+                {renaming.channel ? ` · ${renaming.channel}` : ""}
+              </div>
+              <Input value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus maxLength={150} placeholder="নতুন নাম" />
+            </form>
+          )}
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setRenaming(null)}>বাতিল</Button>
+            <Button type="submit" form="rename-shooting" disabled={rename.isPending || !newName.trim()}>
+              {rename.isPending ? "সেভ হচ্ছে…" : "সেভ করুন"}
             </Button>
           </DialogFooter>
         </DialogContent>
