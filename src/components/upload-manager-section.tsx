@@ -154,18 +154,7 @@ export function UploadManagerSection({ memberId, token }: { memberId: string; to
                       {y !== new Date().getFullYear() && <span className="text-[9px]">{toBn(y)}</span>}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 items-center gap-1">
-                        <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">{s.name}</span>
-                        <button
-                          type="button"
-                          onClick={() => { setRenaming(s); setNewName(s.name); }}
-                          className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                          aria-label={`${s.name} এর নাম বদলান`}
-                          title="নাম বদলান"
-                        >
-                          <Pencil className="h-3 w-3" />
-                        </button>
-                      </div>
+                      <div className="truncate text-sm font-semibold text-slate-900 dark:text-white">{s.name}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
                         {s.channel && (
                           <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-medium text-sky-800 dark:bg-sky-950/50 dark:text-sky-200">
@@ -189,8 +178,9 @@ export function UploadManagerSection({ memberId, token }: { memberId: string; to
                         )}
                       </div>
                     </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1.5">
                     {s.is_uploaded ? (
-                      <div className="flex shrink-0 flex-col items-end gap-1">
+                      <div className="flex flex-col items-end gap-1">
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
                           <CheckCircle2 className="h-3 w-3" /> আপলোড
                         </span>
@@ -214,6 +204,15 @@ export function UploadManagerSection({ memberId, token }: { memberId: string; to
                         <Clock3 className="h-3.5 w-3.5" /> আপলোড হয়েছে?
                       </button>
                     )}
+                      <button
+                        type="button"
+                        onClick={() => { setRenaming(s); setNewName(s.name); }}
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 active:scale-95 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                        aria-label={`${s.name} এর নাম এডিট করুন`}
+                      >
+                        <Pencil className="h-3 w-3" /> এডিট
+                      </button>
+                    </div>
                   </li>
                 );
               })}
