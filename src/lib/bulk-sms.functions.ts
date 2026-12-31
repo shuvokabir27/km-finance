@@ -1,5 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { summarizeClientDues } from "@/lib/client-allocation";
 import { fillSmsTemplate, resolveSmsTemplates, smsShortName } from "@/lib/sms-templates";
 
 function normalizeBd(m: string) {
@@ -355,4 +358,193 @@ export const sendAttendanceSms = createServerFn({ method: "POST" })
     }
 
     return { sent, failed: errors.length, skipped, errors };
+  });
+
+// ---------------------------------------------------------------------------
+// ক্লায়েন্ট SMS — সর্বশেষ শুটিং, শেষ পেমেন্ট ও বকেয়ার হিসাব।
+// নতুন শুটিং বা পেমেন্ট যোগ হলে নিজে থেকে যায়, আর ক্লায়েন্ট হিসাব পেজ থেকে যেকোনো সময় পাঠানো যায়।
+// ---------------------------------------------------------------------------
+const clientDbError = (message: string) =>
+  new Error(
+    /client_sms_at|phone/.test(message)
+      ? "ডাটাবেসে নতুন ঘর নেই — Supabase এ নতুন SQL মাইগ্রেশন চালান"
+      : message,
+  );
+
+type ClientSms = { ok: true; intl: string; phone: string; message: string } | { ok: false; reason?: string };
+
+/**
+ * paymentId দিলে সেই পেমেন্টের প্রাপ্তি SMS, shootingId দিলে নতুন শুটিংয়ের SMS,
+ * কোনোটাই না দিলে বকেয়ার SMS।
+ */
+async function buildClientSms(
+  supabase: SupabaseClient<Database>,
+  { ownerId, channel, shootingId, paymentId }: {
+    ownerId: string;
+    channel: string;
+    shootingId?: string;
+    paymentId?: string;
+  },
+): Promise<ClientSms> {
+  const { data: client, error: clientErr } = await supabase
+    .from("channels")
+    .select("name, phone, is_own, is_shared")
+    .eq("owner_id", ownerId)
+    .eq("name", channel)
+    .maybeSingle();
+  if (clientErr) throw clientDbError(clientErr.message);
+  if (!client || client.is_own || client.is_shared) return { ok: false };
+  const intl = normalizeBd(client.phone ?? "");
+  if (!intl) {
+    return { ok: false, reason: `${client.name}-এর মোবাইল নাম্বার নেই। ক্লায়েন্ট হিসাব পেজ থেকে যোগ করুন` };
+  }
+
+  // ক্লায়েন্ট হিসাব পেজের একই হিসাব, যাতে SMS ও পেজের টাকা সবসময় মেলে
+  const { data: summary, error: sumErr } = await supabase.rpc("client_channel_summary");
+  if (sumErr) throw new Error(sumErr.message);
+  const total = (summary ?? []).find((r) => r.channel === client.name);
+  if (!total) return { ok: false, reason: "ক্লায়েন্টের হিসাব পাওয়া যায়নি" };
+
+  const { data: shootings, error: listErr } = await supabase
+    .from("shootings")
+    .select("id, name, shoot_date, contract_amount")
+    .eq("owner_id", ownerId)
+    .eq("channel", client.name)
+    .order("shoot_date", { ascending: false });
+  if (listErr) throw new Error(listErr.message);
+
+  const dues = summarizeClientDues(shootings ?? [], Number(total.received_total));
+  const { data: u } = await supabase.auth.getUser();
+  const templates = resolveSmsTemplates(u.user?.user_metadata?.sms_templates);
+  const money = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-IN");
+  const dateBn = (iso: string) => bnDigits(iso.slice(0, 10).split("-").reverse().join("/"));
+  const common = {
+    "ক্লায়েন্ট": client.name,
+    "বাকি শুটিং": bnDigits(String(dues.unpaid)),
+    "বকেয়া": money(Math.max(0, Number(total.due_total))),
+  };
+  const ready = (message: string): ClientSms => ({ ok: true, intl, phone: client.phone ?? "", message });
+
+  if (paymentId) {
+    const { data: payment, error } = await supabase
+      .from("client_payments")
+      .select("amount, method, received_at")
+      .eq("id", paymentId)
+      .eq("owner_id", ownerId)
+      .eq("channel", client.name)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!payment) return { ok: false, reason: "পেমেন্ট পাওয়া যায়নি" };
+    return ready(
+      fillSmsTemplate(templates.client_payment, {
+        ...common,
+        "টাকা": money(Number(payment.amount)),
+        "মাধ্যম": payment.method ?? "",
+        "তারিখ": dateBn(payment.received_at),
+      }),
+    );
+  }
+
+  const { data: lastPay, error: payErr } = await supabase
+    .from("client_payments")
+    .select("amount")
+    .eq("owner_id", ownerId)
+    .eq("channel", client.name)
+    .order("received_at", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (payErr) throw new Error(payErr.message);
+
+  const account = {
+    ...common,
+    "মোট শুটিং": bnDigits(String(total.shooting_count)),
+    "মোট বিল": money(Number(total.contract_total)),
+    "পরিশোধ": money(Number(total.received_total)),
+    "শেষ পেমেন্ট": lastPay
+      ? `লাস্ট পেমেন্ট ${money(Number(lastPay.amount))} টাকা।`
+      : "",
+    "আংশিক": dues.partialPaid > 0 ? `এর মধ্যে ১টির আংশিক জমা ${money(dues.partialPaid)} টাকা।` : "",
+  };
+  if (!shootingId) return ready(fillSmsTemplate(templates.client_due, account));
+
+  const shooting = shootings?.find((s) => s.id === shootingId);
+  if (!shooting) return { ok: false, reason: "শুটিং পাওয়া যায়নি" };
+  return ready(
+    fillSmsTemplate(templates.client_shooting, {
+      ...account,
+      "শুটিং": shooting.name,
+      "তারিখ": dateBn(shooting.shoot_date),
+      "চুক্তি": money(Number(shooting.contract_amount ?? 0)),
+    }),
+  );
+}
+
+/** নতুন শুটিংয়ের SMS। shootings.client_sms_at দিয়ে চেক হয়, তাই একই শুটিংয়ে দুইবার যায় না। */
+export const sendClientShootingSms = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { shootingId: string }) => {
+    if (!UUID_RE.test(d?.shootingId ?? "")) throw new Error("শুটিং সঠিক নয়");
+    return { shootingId: d.shootingId };
+  })
+  .handler(async ({ data, context }): Promise<{ sent: boolean; reason?: string }> => {
+    const { supabase } = context;
+    const { data: shooting, error } = await supabase
+      .from("shootings")
+      .select("id, channel, owner_id")
+      .eq("id", data.shootingId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!shooting?.channel) return { sent: false, reason: "শুটিং বা চ্যানেল পাওয়া যায়নি" };
+
+    const sms = await buildClientSms(supabase, {
+      ownerId: shooting.owner_id,
+      channel: shooting.channel,
+      shootingId: shooting.id,
+    });
+    if (!sms.ok) return { sent: false, reason: sms.reason };
+
+    // আগে চিহ্ন দিই, তারপর পাঠাই — একসাথে দুইবার কল হলেও একটাই যাবে
+    const { data: claimed, error: claimErr } = await supabase
+      .from("shootings")
+      .update({ client_sms_at: new Date().toISOString() })
+      .eq("id", shooting.id)
+      .is("client_sms_at", null)
+      .select("id");
+    if (claimErr) throw clientDbError(claimErr.message);
+    if (!claimed?.length) return { sent: false };
+
+    try {
+      await sendOne(sms.intl, sms.message);
+    } catch (e) {
+      await supabase.from("shootings").update({ client_sms_at: null }).eq("id", shooting.id);
+      throw e;
+    }
+    return { sent: true };
+  });
+
+/**
+ * বকেয়া হিসাব, অথবা paymentId দিলে সেই পেমেন্টের প্রাপ্তি SMS।
+ * send: false দিলে শুধু প্রিভিউ, কিছু পাঠায় না।
+ */
+export const clientSms = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { channel: string; paymentId?: string; send: boolean }) => {
+    const channel = String(d?.channel ?? "").trim();
+    if (!channel) throw new Error("ক্লায়েন্ট সঠিক নয়");
+    if (d.paymentId !== undefined && !UUID_RE.test(d.paymentId)) throw new Error("পেমেন্ট সঠিক নয়");
+    return { channel, paymentId: d.paymentId, send: d.send === true };
+  })
+  .handler(async ({ data, context }) => {
+    const { supabase } = context;
+    const { data: u } = await supabase.auth.getUser();
+    if (!u.user) throw new Error("লগইন প্রয়োজন");
+    const sms = await buildClientSms(supabase, {
+      ownerId: u.user.id,
+      channel: data.channel,
+      paymentId: data.paymentId,
+    });
+    if (!sms.ok) return { ok: false as const, reason: sms.reason };
+    if (data.send) await sendOne(sms.intl, sms.message);
+    return { ok: true as const, phone: sms.phone, message: sms.message };
   });

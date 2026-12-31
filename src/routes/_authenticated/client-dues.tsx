@@ -32,9 +32,17 @@ import {
   Wallet,
   Receipt,
   CircleAlert,
+  Phone,
+  Pencil,
+  Send,
 } from "lucide-react";
 import { taka, toBn, bnDate } from "@/lib/format";
 import { BrandAvatar, useChannels } from "@/lib/brand";
+import { allocateClientPayments } from "@/lib/client-allocation";
+import { clientSms } from "@/lib/bulk-sms.functions";
+import { notifyClientPaymentSms } from "@/lib/payment-sms";
+import { smsPartCount } from "@/lib/sms-templates";
+import { useClientPhones, useSaveClientPhone } from "@/lib/client-phone";
 import { toast } from "sonner";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import {
@@ -163,6 +171,8 @@ function StatCard({
 function ChannelRow({ data, onClick }: { data: Summary; onClick: () => void }) {
   const { data: channels = [] } = useChannels();
   const ch = channels.find((c) => c.name === data.channel);
+  const { data: phones } = useClientPhones();
+  const phone = phones?.[data.channel];
   return (
     <button
       onClick={onClick}
@@ -187,6 +197,11 @@ function ChannelRow({ data, onClick }: { data: Summary; onClick: () => void }) {
           >
             বকেয়া {taka(data.due_total)}
           </span>
+          {phone && (
+            <span className="inline-flex items-center gap-1 text-muted-foreground">
+              <Phone className="h-3 w-3" /> {toBn(phone)}
+            </span>
+          )}
         </div>
       </div>
       <ChevronRight className="h-5 w-5 text-muted-foreground" />
@@ -245,23 +260,7 @@ function ChannelDetail({ channel, onBack }: { channel: string; onBack: () => voi
   // applied to shootings in shoot_date ascending order — oldest dues first.
   const paidByShooting = useMemo(() => {
     const totalReceived = payments.reduce((s, p) => s + Number(p.amount), 0);
-    const ordered = [...shootings].sort((a, b) =>
-      a.shoot_date.localeCompare(b.shoot_date),
-    );
-    const m = new Map<string, number>();
-    let pool = totalReceived;
-    for (const s of ordered) {
-      const contract = Number(s.contract_amount ?? 0);
-      if (contract <= 0) {
-        m.set(s.id, 0);
-        continue;
-      }
-      const apply = Math.min(pool, contract);
-      m.set(s.id, apply);
-      pool -= apply;
-      if (pool <= 0) pool = 0;
-    }
-    return m;
+    return allocateClientPayments(shootings, totalReceived);
   }, [payments, shootings]);
 
   const unallocated = useMemo(() => {
@@ -309,6 +308,8 @@ function ChannelDetail({ channel, onBack }: { channel: string; onBack: () => voi
           <div className="truncate text-lg font-bold">{channel}</div>
         </div>
       </div>
+
+      {!ch?.is_shared && <ClientPhoneCard channel={channel} />}
 
       <div className="grid grid-cols-3 gap-2">
         <StatCard label="মোট পাওনা" value={taka(contractTotal)} Icon={Receipt} tone="neutral" />
@@ -432,6 +433,20 @@ function ChannelDetail({ channel, onBack }: { channel: string; onBack: () => voi
                       </div>
 
                     </div>
+                    {!ch?.is_shared && (
+                      <ClientSmsDialog
+                        channel={channel}
+                        paymentId={p.id}
+                        trigger={
+                          <button
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium text-primary hover:bg-primary/10"
+                            aria-label="এই পেমেন্টের SMS পাঠান"
+                          >
+                            <Send className="h-3.5 w-3.5" /> SMS
+                          </button>
+                        }
+                      />
+                    )}
                     <ConfirmDelete
                       trigger={
                         <button
@@ -459,6 +474,157 @@ function ChannelDetail({ channel, onBack }: { channel: string; onBack: () => voi
         </div>
       )}
     </div>
+  );
+}
+
+function ClientPhoneCard({ channel }: { channel: string }) {
+  const { data: phones, isLoading, error } = useClientPhones();
+  const phone = phones?.[channel] ?? "";
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const save = useSaveClientPhone(channel);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    save.mutate(value, {
+      onSuccess: (saved) => {
+        toast.success(saved ? "ক্লায়েন্টের নাম্বার সেভ হয়েছে" : "ক্লায়েন্টের নাম্বার মুছে ফেলা হয়েছে");
+        setEditing(false);
+      },
+      onError: (err: Error) => toast.error(err.message),
+    });
+  };
+
+  return (
+    <div className="rounded-2xl border bg-card p-4">
+      <div className="flex items-center gap-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+          <Phone className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-semibold">
+            {isLoading ? "লোড হচ্ছে…" : phone ? toBn(phone) : "মোবাইল নাম্বার নেই"}
+          </div>
+          <div className={`text-[11px] ${error ? "text-destructive" : "text-muted-foreground"}`}>
+            {error
+              ? error.message
+              : phone
+                ? "নতুন শুটিং বা পেমেন্ট যোগ হলে এই নাম্বারে SMS যাবে"
+                : "নাম্বার দিলে নতুন শুটিং বা পেমেন্ট যোগ হওয়ার পর SMS যাবে"}
+          </div>
+        </div>
+        {!editing && !isLoading && !error && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setValue(phone);
+              setEditing(true);
+            }}
+          >
+            {phone ? <Pencil className="mr-1 h-3.5 w-3.5" /> : <Plus className="mr-1 h-4 w-4" />}
+            {phone ? "বদলান" : "নাম্বার যোগ"}
+          </Button>
+        )}
+      </div>
+      {phone && !editing && (
+        <ClientSmsDialog
+          channel={channel}
+          trigger={
+            <Button className="mt-3 w-full">
+              <Send className="mr-1.5 h-4 w-4" /> বকেয়া হিসাবের SMS পাঠান
+            </Button>
+          }
+        />
+      )}
+      {editing && (
+        <form onSubmit={submit} className="mt-3 flex flex-wrap gap-2">
+          <Input
+            type="tel"
+            autoFocus
+            aria-label="ক্লায়েন্টের মোবাইল নাম্বার"
+            className="min-w-0 flex-1 basis-40"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder="01XXXXXXXXX"
+          />
+          <Button type="submit" disabled={save.isPending}>
+            {save.isPending ? "সেভ হচ্ছে…" : "সেভ"}
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
+            বাতিল
+          </Button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** ক্লায়েন্টকে বকেয়ার হিসাব, বা paymentId দিলে সেই পেমেন্টের SMS পাঠায় — আগে মেসেজ দেখিয়ে নেয় */
+function ClientSmsDialog({
+  channel,
+  paymentId,
+  trigger,
+}: {
+  channel: string;
+  paymentId?: string;
+  trigger: React.ReactNode;
+}) {
+  const request = async (send: boolean) => {
+    const res = await clientSms({ data: { channel, paymentId, send } });
+    if (!res.ok) throw new Error(res.reason ?? "এই চ্যানেলে ক্লায়েন্ট SMS পাঠানো যায় না");
+    return res;
+  };
+  const [open, setOpen] = useState(false);
+  const preview = useQuery({
+    queryKey: ["client-sms-preview", channel, paymentId ?? "due"],
+    enabled: open,
+    // পেমেন্ট/শুটিং বদলালে পুরাতন হিসাব যেন না দেখায়
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+    queryFn: () => request(false),
+  });
+  const send = useMutation({
+    mutationFn: () => request(true),
+    onSuccess: (res) => {
+      toast.success(`${toBn(res.phone)} নাম্বারে SMS পাঠানো হয়েছে`);
+      setOpen(false);
+    },
+    onError: (e: Error) => toast.error(`SMS যায়নি: ${e.message}`),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>SMS পাঠাবেন? — {channel}</DialogTitle>
+        </DialogHeader>
+        {preview.isFetching ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">হিসাব তৈরি হচ্ছে…</p>
+        ) : preview.error ? (
+          <p className="py-4 text-sm text-destructive">{preview.error.message}</p>
+        ) : preview.data ? (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>প্রাপক: {toBn(preview.data.phone)}</span>
+              <span>{toBn(smsPartCount(preview.data.message))} টি SMS</span>
+            </div>
+            <p className="whitespace-pre-wrap break-words rounded-xl bg-muted/50 p-3 text-sm">{preview.data.message}</p>
+          </div>
+        ) : null}
+        <DialogFooter>
+          <Button
+            className="w-full"
+            onClick={() => send.mutate()}
+            disabled={!preview.data || preview.isFetching || send.isPending}
+          >
+            <Send className="mr-1.5 h-4 w-4" /> {send.isPending ? "পাঠানো হচ্ছে…" : "পাঠান"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -512,7 +678,7 @@ function AddPaymentDialog({
       if (!u.user) throw new Error("লগইন প্রয়োজন");
       const amt = Number(amount);
       if (!amt || amt <= 0) throw new Error("সঠিক পরিমাণ দিন");
-      const { error } = await supabase.from("client_payments").insert({
+      const { data: row, error } = await supabase.from("client_payments").insert({
         owner_id: u.user.id,
         channel,
         shooting_id: shootingId === "none" ? null : shootingId,
@@ -520,10 +686,12 @@ function AddPaymentDialog({
         received_at: date,
         method: method || null,
         note: note.trim() || null,
-      });
+      }).select("id").single();
       if (error) throw error;
+      return row.id;
     },
-    onSuccess: () => {
+    onSuccess: (paymentId) => {
+      notifyClientPaymentSms(channel, paymentId);
       qc.invalidateQueries({ queryKey: ["client-payments", channel] });
       qc.invalidateQueries({ queryKey: ["client-channel-summary"] });
       toast.success("পেমেন্ট যোগ হয়েছে");

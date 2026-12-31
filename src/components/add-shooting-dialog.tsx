@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { toBn } from "@/lib/format";
+import { notifyClientShootingSms } from "@/lib/payment-sms";
 import { ChannelField, DirectorField, LocationField, ensureChannel, ensureDirector, useChannels } from "@/lib/brand";
 
 const BN_MONTHS = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
@@ -151,7 +152,7 @@ export function AddShootingDialog({
       if (duplicate) throw new Error("একই তারিখে এই নামে শুটিং আছে");
       const chan = await ensureChannel(channel);
       const dir = await ensureDirector(director);
-      const { error } = await supabase.from("shootings").insert({
+      const { data: row, error } = await supabase.from("shootings").insert({
         owner_id: u.user.id,
         name: trimmedName,
         shoot_date: date,
@@ -160,12 +161,12 @@ export function AddShootingDialog({
         location: location.trim() || null,
         note: note.trim() || null,
         contract_amount: isExternalChannel && contractAmount ? Number(contractAmount) : null,
-      });
+      }).select("id").single();
       if (error) {
         if (error.code === "23505") throw new Error("একই তারিখে এই নামে শুটিং আছে");
         throw error;
       }
-      return { name: trimmedName, date };
+      return { id: row.id, name: trimmedName, date, isClient: isExternalChannel };
     },
     onSuccess: (created) => {
       qc.invalidateQueries({ queryKey: ["shootings-on", created.date] });
@@ -179,6 +180,7 @@ export function AddShootingDialog({
       qc.invalidateQueries({ queryKey: ["add-shooting-same-day"] });
       qc.invalidateQueries({ queryKey: ["add-shooting-recent"] });
       toast.success(`“${created.name}” শুটিং যোগ হয়েছে`, { description: bnLongDate(created.date) });
+      if (created.isClient) notifyClientShootingSms(created.id);
       if (keepOpen) {
         // একই দলের পরের শুটিং দ্রুত যোগ করার জন্য পরিচালক/চ্যানেল/লোকেশন রেখে দেই
         setName(""); setNote(""); setContractAmount(""); setAutoFilledFrom(null);

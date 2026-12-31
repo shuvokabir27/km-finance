@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { sendAttendanceSms, sendPaymentSms } from "@/lib/bulk-sms.functions";
+import { clientSms, sendAttendanceSms, sendClientShootingSms, sendPaymentSms } from "@/lib/bulk-sms.functions";
 import { bnDate, toBn } from "@/lib/format";
 
 /**
@@ -30,4 +30,30 @@ export function notifyAttendanceSms(shootingId: string | null | undefined, membe
       if (res.failed > 0) toast.warning(`${toBn(res.failed)} জনের SMS যায়নি — ${res.errors[0] ?? ""}`);
     })
     .catch((e: Error) => toast.warning(`হাজিরার SMS পাঠানো যায়নি: ${e?.message ?? "অজানা সমস্যা"}`));
+}
+
+/**
+ * ক্লায়েন্ট চ্যানেলের নতুন শুটিং যোগ হওয়ার পর ক্লায়েন্টকে মোট হিসাবের SMS পাঠায়।
+ * SMS ব্যর্থ হলেও শুটিং আটকায় না।
+ */
+export function notifyClientShootingSms(shootingId: string) {
+  sendClientShootingSms({ data: { shootingId } })
+    .then((res) => {
+      if (res.sent) toast.success("ক্লায়েন্টকে হিসাবের SMS পাঠানো হয়েছে");
+      else if (res.reason) toast.warning(`ক্লায়েন্টের SMS যায়নি: ${res.reason}`);
+    })
+    .catch((e: Error) => toast.warning(`ক্লায়েন্টের SMS পাঠানো যায়নি: ${e?.message ?? "অজানা সমস্যা"}`));
+}
+
+/**
+ * ক্লায়েন্টের পেমেন্ট সেভ হওয়ার পর তাকে প্রাপ্তির SMS পাঠায়।
+ * SMS ব্যর্থ হলেও পেমেন্ট আটকায় না।
+ */
+export function notifyClientPaymentSms(channel: string, paymentId: string) {
+  clientSms({ data: { channel, paymentId, send: true } })
+    .then((res) => {
+      if (res.ok) toast.success("ক্লায়েন্টকে পেমেন্টের SMS পাঠানো হয়েছে");
+      else if (res.reason) toast.warning(`ক্লায়েন্টের SMS যায়নি: ${res.reason}`);
+    })
+    .catch((e: Error) => toast.warning(`ক্লায়েন্টের SMS পাঠানো যায়নি: ${e?.message ?? "অজানা সমস্যা"}`));
 }

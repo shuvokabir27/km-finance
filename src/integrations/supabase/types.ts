@@ -280,6 +280,7 @@ export type Database = {
           logo_url: string | null
           name: string
           owner_id: string
+          phone: string | null
         }
         Insert: {
           created_at?: string
@@ -289,6 +290,7 @@ export type Database = {
           logo_url?: string | null
           name: string
           owner_id: string
+          phone?: string | null
         }
         Update: {
           created_at?: string
@@ -298,6 +300,7 @@ export type Database = {
           logo_url?: string | null
           name?: string
           owner_id?: string
+          phone?: string | null
         }
         Relationships: []
       }
@@ -704,6 +707,7 @@ export type Database = {
       shootings: {
         Row: {
           channel: string | null
+          client_sms_at: string | null
           contract_amount: number | null
           is_uploaded: boolean
           upload_link: string | null
@@ -720,6 +724,7 @@ export type Database = {
         }
         Insert: {
           channel?: string | null
+          client_sms_at?: string | null
           contract_amount?: number | null
           is_uploaded?: boolean
           upload_link?: string | null
@@ -736,6 +741,7 @@ export type Database = {
         }
         Update: {
           channel?: string | null
+          client_sms_at?: string | null
           contract_amount?: number | null
           is_uploaded?: boolean
           upload_link?: string | null

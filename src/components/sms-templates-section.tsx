@@ -62,7 +62,7 @@ export function SmsTemplatesSection() {
         <MessageSquareText className="h-4 w-4 text-primary" /> SMS ফরম্যাট
       </div>
       <p className="text-xs text-muted-foreground">
-        সদস্যদের কাছে যাওয়া প্রতিটি SMS এর লেখা বদলাতে পারবেন। {"{নাম}"} এর মতো ঘরগুলোতে পাঠানোর সময় আসল তথ্য বসে যাবে।
+        সদস্য ও ক্লায়েন্টদের কাছে যাওয়া প্রতিটি SMS এর লেখা বদলাতে পারবেন। {"{নাম}"} এর মতো ঘরগুলোতে পাঠানোর সময় আসল তথ্য বসে যাবে।
       </p>
 
       {isLoading ? (

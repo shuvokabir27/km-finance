@@ -1572,3 +1572,13 @@ ALTER TABLE public.shootings
   ADD COLUMN IF NOT EXISTS uploaded_at timestamptz,
   ADD COLUMN IF NOT EXISTS upload_link text,
   ADD COLUMN IF NOT EXISTS upload_updated_by text;
+
+-- ------------------------------------------------------------------------------
+-- Migration: 20261231120000_client_shooting_sms.sql
+-- ------------------------------------------------------------------------------
+
+ALTER TABLE public.channels
+  ADD COLUMN IF NOT EXISTS phone text;
+
+ALTER TABLE public.shootings
+  ADD COLUMN IF NOT EXISTS client_sms_at timestamptz;

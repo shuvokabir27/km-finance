@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { taka, toBn, bnDate } from "@/lib/format";
 import { BrandAvatar, useChannels } from "@/lib/brand";
+import { notifyClientPaymentSms } from "@/lib/payment-sms";
 import {
   fetchClientSummary,
   getCachedClientSummary,
@@ -190,7 +191,7 @@ export function QuickClientPaymentDialog({
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("লগইন প্রয়োজন");
 
-      const { error } = await supabase.from("client_payments").insert({
+      const { data: row, error } = await supabase.from("client_payments").insert({
         owner_id: u.user.id,
         channel,
         shooting_id: shootingId === "none" ? null : shootingId,
@@ -198,10 +199,12 @@ export function QuickClientPaymentDialog({
         received_at: date,
         method: method || null,
         note: note.trim() || null,
-      });
+      }).select("id").single();
       if (error) throw error;
+      return { id: row.id, channel };
     },
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      notifyClientPaymentSms(saved.channel, saved.id);
       qc.invalidateQueries({ queryKey: ["client-payments", channel] });
       qc.invalidateQueries({ queryKey: ["client-channel-summary"] });
       qc.invalidateQueries({ queryKey: ["client-shootings", channel] });
