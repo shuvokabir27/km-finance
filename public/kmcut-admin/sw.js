@@ -1,0 +1,5 @@
+// Keeps the page itself, so the app opens without internet. The newest page comes first when there is internet. Accounts are never stored here.
+const V = 'kmadmin-e1dd3ee8f8', F = ['./', 'app.webmanifest', 'icon-192.png', 'icon-512.png'];
+addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(F)).then(() => skipWaiting())));
+addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('kmadmin-') && x !== V).map(x => caches.delete(x)))).then(() => clients.claim())));
+addEventListener('fetch', e => { const u = new URL(e.request.url); if (e.request.method !== 'GET' || !u.href.startsWith(registration.scope)) return; e.respondWith((async () => { const c = await caches.open(V), page = e.request.mode === 'navigate', key = page ? './' : e.request; try { const r = await fetch(e.request, { signal: AbortSignal.timeout(6000) }); if (r.ok) c.put(key, r.clone()); return r; } catch (x) { return await c.match(key) || Response.error(); } })()); });
